@@ -29,6 +29,7 @@ on:
       - "dolphin-patches/**"
       - "controls/ggse01/**"
       - "localization/ggse01/*.xml"
+      - "localization/ggse01/font_ansi.bin"
   pull_request:
     paths:
       - ".github/workflows/build-android.yml"
@@ -111,6 +112,10 @@ jobs:
           mkdir -p dolphin-src/Data/Sys/GameSettings
           if [ -f controls/ggse01/GGSEA4.ini ]; then
             cp controls/ggse01/GGSEA4.ini dolphin-src/Data/Sys/GameSettings/GGSEA4.ini
+          fi
+          mkdir -p dolphin-src/Data/Sys/GC
+          if [ -f localization/ggse01/font_ansi.bin ]; then
+            cp localization/ggse01/font_ansi.bin dolphin-src/Data/Sys/GC/font_ansi.bin
           fi
 
       - name: Restrict Android NDK abiFilters to arm64-v8a

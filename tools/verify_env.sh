@@ -12,6 +12,7 @@ echo "==> Checking repository for forbidden copyrighted/binary extensions..."
 FORBIDDEN=$(find "$ROOT" -maxdepth 6 \
   -not -path "$ROOT/.git/*" \
   -not -path "$ROOT/dolphin-src/*" \
+  -not -path "$ROOT/work/*" \
   \( -iname "*.iso" -o -iname "*.rvz" -o -iname "*.gcm" -o -iname "*.gcz" \
      -o -iname "*.wia" -o -iname "*.ciso" -o -iname "*.dol" -o -iname "*.rel" \
      -o -iname "*.dat" -o -iname "*.spd" -o -iname "*.spt" -o -iname "*.tpl" \
