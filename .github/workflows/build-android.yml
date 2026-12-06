@@ -30,6 +30,7 @@ on:
       - "controls/ggse01/**"
       - "localization/ggse01/*.xml"
       - "localization/ggse01/font_ansi.bin"
+      - "localization/ggse01/font_japanese.bin"
   pull_request:
     paths:
       - ".github/workflows/build-android.yml"
@@ -49,6 +50,8 @@ jobs:
       NDK_VERSION: "30.0.15729638"
       COMPILE_SDK: "37"
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: "2G"
 
     steps:
       - name: Check out mgs_TS repository
@@ -79,12 +82,12 @@ jobs:
       - name: Clone official Dolphin repository
         run: |
           REF="${{ inputs.dolphin_ref || 'master' }}"
-          git clone --recursive --shallow-submodules https://github.com/dolphin-emu/dolphin.git dolphin-src
+          git clone --depth 1 --recursive --shallow-submodules https://github.com/dolphin-emu/dolphin.git dolphin-src
           cd dolphin-src
           if [ "$REF" != "master" ]; then
-            git fetch origin "$REF"
+            git fetch --depth 1 origin "$REF"
             git checkout FETCH_HEAD
-            git submodule update --init --recursive
+            git submodule update --init --recursive --depth 1
           fi
           echo "DOLPHIN_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -117,6 +120,9 @@ jobs:
           if [ -f localization/ggse01/font_ansi.bin ]; then
             cp localization/ggse01/font_ansi.bin dolphin-src/Data/Sys/GC/font_ansi.bin
           fi
+          if [ -f localization/ggse01/font_japanese.bin ]; then
+            cp localization/ggse01/font_japanese.bin dolphin-src/Data/Sys/GC/font_japanese.bin
+          fi
 
       - name: Restrict Android NDK abiFilters to arm64-v8a
         run: |
@@ -132,6 +138,14 @@ jobs:
           else:
               print("WARNING: expected abiFilters expression not found; keeping upstream value.")
           PY
+
+      - name: Cache ccache (C++/NDK)
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ${{ runner.os }}-dolphin-ccache-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-dolphin-ccache-
 
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
@@ -149,7 +163,7 @@ jobs:
         run: |
           chmod +x gradlew
           VARIANT="${{ inputs.build_type || 'Release' }}"
-          ./gradlew ":app:assemble${VARIANT}" --no-daemon --stacktrace
+          ./gradlew ":app:assemble${VARIANT}" --no-daemon --parallel --build-cache --stacktrace
 
       - name: Verify APK (arm64-v8a only) and record GPLv2 provenance
         run: |

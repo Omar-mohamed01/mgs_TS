@@ -68,6 +68,13 @@ for ch, tpl in LAM_ALEF.items():
 GLYPH_LIST.extend(PUNCT)
 
 assert len(GLYPH_LIST) == 128, f"Expected 128 glyphs, got {len(GLYPH_LIST)}"
+def _sjis_for_index(i: int) -> bytes:
+    if i < 94:
+        return bytes((0x88, 0x9F + i))
+    return bytes((0x89, 0x40 + (i - 94)))
+
+
+GLYPH_TO_SJIS = {g: _sjis_for_index(i) for i, g in enumerate(GLYPH_LIST)}
 GLYPH_TO_BYTE = {g: 0x80 + i for i, g in enumerate(GLYPH_LIST)}
 
 
@@ -136,8 +143,8 @@ def encode_arabic_rtl(text: str) -> bytes:
         vis = "".join(vis_parts)
         buf = bytearray()
         for ch in vis:
-            if ch in GLYPH_TO_BYTE:
-                buf.append(GLYPH_TO_BYTE[ch])
+            if ch in GLYPH_TO_SJIS:
+                buf.extend(GLYPH_TO_SJIS[ch])
             elif ord(ch) < 0x80:
                 buf.append(ord(ch))
             else:
