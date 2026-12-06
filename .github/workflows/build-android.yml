@@ -71,12 +71,10 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-37 ndk;30.0.15729638"
+          packages: "platform-tools platforms;android-35"
 
-      - name: Install Android SDK platform and NDK 30.0.15729638
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-${COMPILE_SDK}" "ndk;${NDK_VERSION}"
+      - name: Accept Android SDK licenses (Gradle will auto-fetch exact upstream SDK/NDK)
+        run: yes | sdkmanager --licenses >/dev/null || true
 
       - name: Clone official Dolphin repository
         run: |
