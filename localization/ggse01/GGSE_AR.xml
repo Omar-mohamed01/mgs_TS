@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Non-destructive Riivolution skeleton for Metal Gear Solid: The Twin Snakes (USA).
+  Verified disc header GameID: GGSEA4 (game="GGSE", region="E", developer="A4"),
+  Disc 1 (disc="0") and Disc 2 (disc="1"), Revision 0.
+
+  Deploy to Dolphin: <DolphinUserDir>/Load/Riivolution/GGSE_AR.xml
+  Place only clean localization patch files under: <DolphinUserDir>/Load/Riivolution/GGSE_AR/
+  NO copyrighted game assets are distributed in this repository.
+-->
+<wiidisc version="1" root="/GGSE_AR" shiftfiles="false">
+  <id game="GGSE" developer="A4">
+    <region type="E" />
+  </id>
+
+  <options>
+    <section name="Arabic Localization (التعريب)">
+      <option id="ar_subtitles" name="Dialogue &amp; Subtitles (النصوص والترجمة)" default="1">
+        <choice name="Enabled (مفعّل)">
+          <patch id="patch_codec_text" />
+          <patch id="patch_vox_subtitles" />
+          <patch id="patch_stage_text" />
+        </choice>
+      </option>
+      <option id="ar_font_ui" name="Arabic Font &amp; Menu Textures (الخط والقوائم)" default="1">
+        <choice name="Enabled (مفعّل)">
+          <patch id="patch_font_dol" />
+        </choice>
+      </option>
+    </section>
+  </options>
+
+  <!--
+    Dolphin's DiscIO::Riivolution::ApplyPatchesToFiles supports byte-range overrides
+    via offset/length/resize="false" so large archives (/stage.dat ~190 MiB, /demo.dat
+    ~471-558 MiB, /shared/vox.dat ~93 MiB) can be patched without full-file copies.
+  -->
+  <patch id="patch_codec_text">
+    <!-- /shared/codec.dat (12,409,824 B on Disc 1 & Disc 2) -->
+  </patch>
+
+  <patch id="patch_vox_subtitles">
+    <!-- /shared/vox.dat (97,419,264 B on Disc 1 & Disc 2) -->
+  </patch>
+
+  <patch id="patch_stage_text">
+    <!-- /stage.dat (198,709,248 B Disc 1; 203,001,856 B Disc 2) -->
+  </patch>
+
+  <patch id="patch_font_dol">
+    <!-- main.dol (0x1f700) & /shared/mgso.rel (5,729,024 B) -->
+  </patch>
+</wiidisc>

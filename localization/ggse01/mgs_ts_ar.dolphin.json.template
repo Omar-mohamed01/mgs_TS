@@ -1,0 +1,25 @@
+{
+  "base_file": "/sdcard/Mgs/Metal Gear Solid - The Twin Snakes (USA) (Disc 1).rvz",
+  "display_name": "Metal Gear Solid: The Twin Snakes (Arabic Riivolution)",
+  "maker": "Konami / mgs_TS",
+  "riivolution": {
+    "patches": [
+      {
+        "xml": "./GGSE_AR.xml",
+        "root": "./GGSE_AR",
+        "options": [
+          {
+            "section_name": "Arabic Localization (التعريب)",
+            "option_id": "ar_subtitles",
+            "choice": 1
+          },
+          {
+            "section_name": "Arabic Localization (التعريب)",
+            "option_id": "ar_font_ui",
+            "choice": 1
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+# Copyrighted game images, archives, BIOS, and extracted game assets (NEVER commit)
+*.rvz
+*.iso
+*.gcm
+*.gcz
+*.wia
+*.ciso
+*.wad
+*.zip
+*.7z
+*.tar.gz
+
+# Extracted game binaries & containers
+*.dol
+*.rel
+*.dat
+*.spd
+*.spt
+*.tpl
+*.bnr
+*.str
+
+# Temporary build and extraction outputs
+localization/ggse01/extracted/
+localization/ggse01/work/
+extracted/
+tmp/
+work/
+out/
+dist/
+dump/
+rom/
+roms/
+isos/
+
+# Local user descriptors with absolute device paths
+*.dolphin.json
+
+# Dolphin checkout & Android/Gradle build outputs
+dolphin-src/
+build/
+.gradle/
+*.apk
+*.aab
+*.apks
+*.keystore
+*.jks
+local.properties
+
+# Python & editor caches
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+*.swp
+*.bak
+*.orig

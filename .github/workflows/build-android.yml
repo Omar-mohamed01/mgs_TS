@@ -1,0 +1,170 @@
+name: Build Dolphin Android (arm64-v8a)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dolphin_ref:
+        description: "Upstream dolphin-emu/dolphin branch, tag, or commit SHA"
+        required: true
+        default: "master"
+        type: string
+      build_type:
+        description: "Gradle build variant"
+        required: true
+        default: "Release"
+        type: choice
+        options:
+          - Release
+          - Debug
+      apply_project_patches:
+        description: "Apply *.patch files from dolphin-patches/ and project assets"
+        required: true
+        default: true
+        type: boolean
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-android.yml"
+      - "dolphin-patches/**"
+      - "controls/ggse01/**"
+      - "localization/ggse01/*.xml"
+  pull_request:
+    paths:
+      - ".github/workflows/build-android.yml"
+      - "dolphin-patches/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64:
+    name: Build Dolphin Android APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      NDK_VERSION: "30.0.15729638"
+      COMPILE_SDK: "37"
+      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+
+    steps:
+      - name: Check out mgs_TS repository
+        uses: actions/checkout@v4
+
+      - name: Verify no copyrighted assets exist in repository
+        run: bash tools/verify_env.sh --ci
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config ccache unzip
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform and NDK 30.0.15729638
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-${COMPILE_SDK}" "ndk;${NDK_VERSION}"
+
+      - name: Clone official Dolphin repository
+        run: |
+          REF="${{ inputs.dolphin_ref || 'master' }}"
+          git clone --recursive --shallow-submodules https://github.com/dolphin-emu/dolphin.git dolphin-src
+          cd dolphin-src
+          if [ "$REF" != "master" ]; then
+            git fetch origin "$REF"
+            git checkout FETCH_HEAD
+            git submodule update --init --recursive
+          fi
+          echo "DOLPHIN_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Apply GPLv2 patches from dolphin-patches/
+        if: ${{ inputs.apply_project_patches != false }}
+        run: |
+          shopt -s nullglob
+          patches=("${GITHUB_WORKSPACE}"/dolphin-patches/*.patch)
+          if [ ${#patches[@]} -eq 0 ]; then
+            echo "No *.patch files found in dolphin-patches/; building clean upstream Dolphin."
+            exit 0
+          fi
+          cd dolphin-src
+          for p in "${patches[@]}"; do
+            echo "Applying patch: $p"
+            git apply --check "$p"
+            git apply "$p"
+          done
+
+      - name: Stage project INI & Riivolution templates into Dolphin Sys assets (if enabled)
+        if: ${{ inputs.apply_project_patches != false }}
+        run: |
+          # Note: Dolphin copies Data/Sys into the APK assets during Android build.
+          # Stage only non-copyrighted INI/XML configs; never copy game assets.
+          mkdir -p dolphin-src/Data/Sys/GameSettings
+          if [ -f controls/ggse01/GGSEA4.ini ]; then
+            cp controls/ggse01/GGSEA4.ini dolphin-src/Data/Sys/GameSettings/GGSEA4.ini
+          fi
+
+      - name: Restrict Android NDK abiFilters to arm64-v8a
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+          gradle_file = Path("dolphin-src/Source/Android/app/build.gradle.kts")
+          src = gradle_file.read_text(encoding="utf-8")
+          target = 'abiFilters += listOf("arm64-v8a", "x86_64")'
+          replacement = 'abiFilters += listOf("arm64-v8a")'
+          if target in src:
+              gradle_file.write_text(src.replace(target, replacement, 1), encoding="utf-8")
+              print("abiFilters narrowed to arm64-v8a.")
+          else:
+              print("WARNING: expected abiFilters expression not found; keeping upstream value.")
+          PY
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ${{ github.workspace }}/.gradle-home/caches
+            ${{ github.workspace }}/.gradle-home/wrapper
+          key: ${{ runner.os }}-dolphin-gradle-${{ hashFiles('dolphin-src/Source/Android/gradle/libs.versions.toml', 'dolphin-src/Source/Android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-dolphin-gradle-
+
+      - name: Build Dolphin Android arm64-v8a APK
+        working-directory: dolphin-src/Source/Android
+        run: |
+          chmod +x gradlew
+          VARIANT="${{ inputs.build_type || 'Release' }}"
+          ./gradlew ":app:assemble${VARIANT}" --no-daemon --stacktrace
+
+      - name: Verify APK (arm64-v8a only) and record GPLv2 provenance
+        run: |
+          mkdir -p dist
+          VARIANT_LOWER=$(echo "${{ inputs.build_type || 'Release' }}" | tr '[:upper:]' '[:lower:]')
+          APK_PATH=$(find dolphin-src/Source/Android/app/build/outputs/apk/"$VARIANT_LOWER" -name "*.apk" | head -n 1)
+          test -n "$APK_PATH"
+          cp "$APK_PATH" dist/
+          echo "Verified APK: $(basename "$APK_PATH")"
+          unzip -l "$APK_PATH" | grep -E "lib/arm64-v8a/libmain\.so"
+          if unzip -l "$APK_PATH" | grep -q "lib/x86_64/"; then
+            echo "ERROR: unexpected x86_64 binaries found in APK" >&2
+            exit 1
+          fi
+          printf "Upstream: https://github.com/dolphin-emu/dolphin\nCommit: %s\nLicense: GPL-2.0-or-later\nABI: arm64-v8a\nVariant: %s\n" \
+            "$DOLPHIN_COMMIT" "${{ inputs.build_type || 'Release' }}" > dist/BUILD_PROVENANCE.txt
+
+      - name: Upload arm64-v8a APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dolphin-android-arm64-v8a-${{ inputs.build_type || 'Release' }}
+          path: dist/*
+          retention-days: 14
