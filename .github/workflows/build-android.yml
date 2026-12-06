@@ -90,7 +90,7 @@ jobs:
           echo "DOLPHIN_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Apply GPLv2 patches from dolphin-patches/
-        if: ${{ inputs.apply_project_patches != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_project_patches }}
         run: |
           shopt -s nullglob
           patches=("${GITHUB_WORKSPACE}"/dolphin-patches/*.patch)
@@ -106,7 +106,7 @@ jobs:
           done
 
       - name: Stage project INI & Riivolution templates into Dolphin Sys assets (if enabled)
-        if: ${{ inputs.apply_project_patches != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_project_patches }}
         run: |
           # Note: Dolphin copies Data/Sys into the APK assets during Android build.
           # Stage only non-copyrighted INI/XML configs; never copy game assets.
@@ -120,6 +120,7 @@ jobs:
           fi
           if [ -f localization/ggse01/font_japanese.bin ]; then
             cp localization/ggse01/font_japanese.bin dolphin-src/Data/Sys/GC/font_japanese.bin
+            cmp -s localization/ggse01/font_japanese.bin dolphin-src/Data/Sys/GC/font_japanese.bin
           fi
 
       - name: Restrict Android NDK abiFilters to arm64-v8a
@@ -189,6 +190,13 @@ jobs:
           if unzip -l "$APK_PATH" | grep -q "lib/x86_64/"; then
             echo "ERROR: unexpected x86_64 binaries found in APK" >&2
             exit 1
+          fi
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.apply_project_patches }}" = "true" ] && [ -f localization/ggse01/font_japanese.bin ]; then
+            unzip -p "$APK_PATH" assets/Sys/GC/font_japanese.bin | cmp -s - localization/ggse01/font_japanese.bin || {
+              echo "ERROR: APK assets/Sys/GC/font_japanese.bin does not match localization/ggse01/font_japanese.bin" >&2
+              exit 1
+            }
+            echo "Verified APK assets/Sys/GC/font_japanese.bin matches project font ($(wc -c < localization/ggse01/font_japanese.bin) bytes)."
           fi
           printf "Upstream: https://github.com/dolphin-emu/dolphin\nCommit: %s\nLicense: GPL-2.0-or-later\nABI: arm64-v8a\nVariant: %s\n" \
             "$DOLPHIN_COMMIT" "${{ inputs.build_type || 'Release' }}" > dist/BUILD_PROVENANCE.txt

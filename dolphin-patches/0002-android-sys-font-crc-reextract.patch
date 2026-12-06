@@ -1,0 +1,34 @@
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
+index 6d83254..227e3f4 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
+@@ -24,6 +24,7 @@ import java.io.FileOutputStream
+ import java.io.IOException
+ import java.io.InputStream
+ import java.io.OutputStream
++import java.util.zip.CRC32
+ import kotlin.concurrent.thread
+ import kotlin.system.exitProcess
+ 
+@@ -135,7 +136,20 @@ object DirectoryInitialization {
+         val sysDirectory = File(context.filesDir, "Sys")
+ 
+         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+-        val revision = NativeLibrary.GetGitRevision()
++        val fontCrc = try {
++            val crc = CRC32()
++            context.assets.open("Sys/GC/font_japanese.bin").use { input ->
++                val buf = ByteArray(8192)
++                var read: Int
++                while (input.read(buf).also { read = it } != -1) {
++                    crc.update(buf, 0, read)
++                }
++            }
++            crc.value.toString(16)
++        } catch (_: IOException) {
++            "0"
++        }
++        val revision = "${NativeLibrary.GetGitRevision()}-$fontCrc"
+         if (preferences.getString("sysDirectoryVersion", "") != revision) {
+             // There is no extracted Sys directory, or there is a Sys directory from another
+             // version of Dolphin that might contain outdated files. Let's (re-)extract Sys.
