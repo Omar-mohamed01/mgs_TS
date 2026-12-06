@@ -1,0 +1,67 @@
+diff --git a/Source/Android/app/src/main/AndroidManifest.xml b/Source/Android/app/src/main/AndroidManifest.xml
+--- a/Source/Android/app/src/main/AndroidManifest.xml
++++ b/Source/Android/app/src/main/AndroidManifest.xml
+@@ -25,6 +25,7 @@
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
++    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+     <uses-permission android:name="android.permission.INTERNET"/>
+     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA"/>
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/PermissionsHandler.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/PermissionsHandler.kt
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/PermissionsHandler.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/PermissionsHandler.kt
+@@ -5,7 +5,10 @@
+ import android.Manifest
+ import android.app.Activity
+ import android.content.Context
++import android.content.Intent
+ import android.content.pm.PackageManager
++import android.net.Uri
++import android.provider.Settings
+ import android.os.Build
+ import android.os.Environment
+ import androidx.annotation.Keep
+@@ -23,6 +26,21 @@
+ 
+     @JvmStatic
+     fun requestWritePermission(activity: FragmentActivity) {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
++            try {
++                val intent = Intent(
++                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
++                    Uri.parse("package:${activity.packageName}")
++                )
++                activity.startActivityForResult(intent, REQUEST_CODE_WRITE_PERMISSION)
++            } catch (_: Exception) {
++                activity.startActivityForResult(
++                    Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
++                    REQUEST_CODE_WRITE_PERMISSION
++                )
++            }
++            return
++        }
+         activity.requestPermissions(
+             arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_CODE_WRITE_PERMISSION
+         )
+@@ -30,6 +48,9 @@
+ 
+     @JvmStatic
+     fun hasWriteAccess(context: Context): Boolean {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++            return Environment.isExternalStorageManager()
++        }
+         if (!isExternalStorageLegacy()) {
+             return false
+         }
+@@ -41,6 +62,9 @@
+ 
+     @JvmStatic
+     fun isExternalStorageLegacy(): Boolean {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++            return Environment.isExternalStorageManager()
++        }
+         return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Environment.isExternalStorageLegacy()
+     }
+ 
