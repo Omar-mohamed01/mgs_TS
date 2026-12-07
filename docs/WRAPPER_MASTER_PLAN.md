@@ -4,14 +4,14 @@
 تطبيق أندرويد مخصص (**MGS**) مبني فوق Dolphin (`arm64-v8a`) بثيم MGS1 (أحمر + أبيض + رمادي داكن)، يتيح اختيار الإعدادات والدخول المباشر للعبة مع **HUD ديناميكي** يتغير حسب حالة اللاعب، ثم **التعريب الكامل**.
 
 ## 2. خطة العمل التدريجية (4 خطوات)
-- [ ] **الخطوة 1 — إصلاح الواجهة وإعادة ترتيب الأقسام:**
+- [x] **الخطوة 1 — إصلاح الواجهة وإعادة ترتيب الأقسام:** (مُنفّذة محلياً)
   - إصلاح تداخل شريط الحالة (`fitsSystemWindows`) + عرض اسم الملف النظيف + تلوين المفاتيح بالأحمر.
   - `Graphics & performance`: Backend, Resolution (1x/2x/3x), FPS Limit, Screen Format (16:9 / 4:3), GPU Driver.
   - `Controls`: التبديل بين **Dynamic HUD** و**Static HUD**.
   - `Overlay`: إظهار **FPS** و**CPU / GPU / RAM**.
   - `Discs & saves`: اختيار **Disc 1** و**Disc 2** + أزرار **Export / Import Save**.
-- [ ] **الخطوة 2 — ربط الإعدادات بـ Dolphin INI وGPU Driver:**
-  - كتابة إعدادات الجرافيك والإحصائيات فعلياً في `Dolphin.ini` / `GFX.ini` قبل الإقلاع + ربط مدير GPU Driver.
+- [x] **الخطوة 2 — ربط الإعدادات بـ Dolphin INI وGPU Driver:** (مُنفّذة محلياً)
+  - `WrapperIniWriter.kt` يكتب إعدادات الجرافيك والإحصائيات فعلياً في `Dolphin.ini` / `GFX.ini` قبل الإقلاع + ربط `WrapperGpuDriverHelper` لفتح إعدادات GPU Driver.
 - [ ] **الخطوة 3 — النسخ الاحتياطي للحفظ + قائمة اللعب الجانبية:**
   - تنفيذ Export / Import Save (`MemoryCardA.USA.raw` / `GCI`).
   - إضافة خيار التبديل بين **Dynamic HUD** و**Static HUD** في القائمة الجانبية أثناء اللعب (`EmulationActivity`).

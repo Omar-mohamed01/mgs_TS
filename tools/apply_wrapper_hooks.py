@@ -19,7 +19,6 @@ def stage_wrapper_files() -> None:
     if wrapper_res.exists():
         shutil.copytree(wrapper_res, ANDROID_MAIN / "res", dirs_exist_ok=True)
 
-    # Stage Riivolution localization assets inside APK
     riiv_dest = ANDROID_MAIN / "assets/Wrapper/Riivolution"
     riiv_dest.mkdir(parents=True, exist_ok=True)
     xml_src = ROOT / "localization/ggse01/GGSE_AR.xml"
@@ -46,7 +45,7 @@ def generate_launch_helper() -> None:
         call = f"EmulationActivity.launch(activity, {path_arg})"
 
     helper.write_text(
-        f'''package org.dolphinemu.dolphinemu.wrapper
+        f"""package org.dolphinemu.dolphinemu.wrapper
 
 import androidx.fragment.app.FragmentActivity
 import {emu_pkg}.EmulationActivity
@@ -56,16 +55,57 @@ object WrapperLaunchHelper {{
         {call}
     }}
 }}
-''',
+""",
         encoding="utf-8",
     )
     print(f"Generated WrapperLaunchHelper using {emu_pkg}.EmulationActivity -> {call}")
+
+
+def generate_gpu_driver_helper() -> None:
+    helper = ANDROID_MAIN / "java/org/dolphinemu/dolphinemu/wrapper/WrapperGpuDriverHelper.kt"
+    # Detect Dolphin's SettingsActivity & MenuTag for GPU_DRIVERS / GRAPHICS if available
+    settings_kt = next(ANDROID_MAIN.rglob("SettingsActivity.kt"), None)
+    menutag_kt = next(ANDROID_MAIN.rglob("MenuTag.kt"), None)
+    body = 'activity.startActivity(Intent(activity, MainActivity::class.java))'
+    imports = [
+        "import android.content.Intent",
+        "import androidx.fragment.app.FragmentActivity",
+        "import org.dolphinemu.dolphinemu.ui.main.MainActivity",
+    ]
+    if settings_kt and menutag_kt:
+        s_src = settings_kt.read_text(encoding="utf-8")
+        m_src = menutag_kt.read_text(encoding="utf-8")
+        s_pkg = re.search(r"^package\s+([\w.]+)", s_src, re.M).group(1)
+        m_pkg = re.search(r"^package\s+([\w.]+)", m_src, re.M).group(1)
+        tag = "GPU_DRIVERS" if "GPU_DRIVERS" in m_src else ("GRAPHICS" if "GRAPHICS" in m_src else None)
+        if tag and "fun launch(" in s_src:
+            imports = [
+                "import androidx.fragment.app.FragmentActivity",
+                f"import {s_pkg}.SettingsActivity",
+                f"import {m_pkg}.MenuTag",
+            ]
+            body = f"SettingsActivity.launch(activity, MenuTag.{tag})"
+
+    helper.write_text(
+        "package org.dolphinemu.dolphinemu.wrapper\n\n"
+        + "\n".join(imports)
+        + f"""
+
+object WrapperGpuDriverHelper {{
+    fun openGpuDriverSettings(activity: FragmentActivity) {{
+        {body}
+    }}
+}}
+""",
+        encoding="utf-8",
+    )
+    print(f"Generated WrapperGpuDriverHelper -> {body}")
+
 
 def patch_manifest() -> None:
     manifest = ANDROID_MAIN / "AndroidManifest.xml"
     src = manifest.read_text(encoding="utf-8")
 
-    # تعديل الاسم والأيقونة داخل وسم <application>
     src = re.sub(r'android:label="[^"]*"', 'android:label="MGS"', src, count=1)
     src = re.sub(r'android:icon="[^"]*"', 'android:icon="@drawable/ic_mgs_launcher"', src, count=1)
     if 'android:roundIcon="' in src:
@@ -102,6 +142,7 @@ def patch_manifest() -> None:
     manifest.write_text(src, encoding="utf-8")
     print("Patched AndroidManifest.xml: label=MGS, icon=@drawable/ic_mgs_launcher, Theme.AppCompat.NoActionBar.")
 
+
 def patch_exi_ipl_log() -> None:
     ipl_cpp = DOLPHIN / "Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp"
     if not ipl_cpp.exists():
@@ -127,6 +168,7 @@ def patch_exi_ipl_log() -> None:
 def main() -> None:
     stage_wrapper_files()
     generate_launch_helper()
+    generate_gpu_driver_helper()
     patch_manifest()
     patch_exi_ipl_log()
 

@@ -91,7 +91,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
         swArabic.setOnCheckedChangeListener { _, isChecked -> config.arabicEnabled = isChecked }
 
         findViewById<Button>(R.id.btn_gpu_driver).setOnClickListener {
-            Toast.makeText(this, "GPU Driver picker will be linked in Step 2.", Toast.LENGTH_SHORT).show()
+            WrapperGpuDriverHelper.openGpuDriverSettings(this)
         }
 
         findViewById<Button>(R.id.btn_pick_disc1).setOnClickListener {
@@ -120,6 +120,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
                 Toast.makeText(this, "Please select Disc 1 (.rvz / .iso) first.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            WrapperIniWriter.applySettings(config)
             val status = WrapperAssets.deployRiivolutionIfNeeded(this, config.arabicEnabled)
             txtRiivolutionStatus.text = status
             WrapperLaunchHelper.launchGame(this, config.disc1Path)
