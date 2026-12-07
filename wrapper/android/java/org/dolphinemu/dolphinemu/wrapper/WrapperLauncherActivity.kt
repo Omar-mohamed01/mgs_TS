@@ -26,6 +26,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
     private lateinit var txtDisc2Path: TextView
     private lateinit var txtDiagInfo: TextView
     private lateinit var txtRiivolutionStatus: TextView
+    private lateinit var swDynamicHud: Switch
 
     private val pickDisc1Launcher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -42,6 +43,24 @@ class WrapperLauncherActivity : AppCompatActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 config.disc2Path = uri.toString()
                 refreshDiscStatus()
+            }
+        }
+
+    private val exportSaveLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+            if (uri != null) {
+                val result = WrapperSaveManager.exportSave(this, uri)
+                val msg = result.getOrElse { it.message ?: "Export failed." }
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+
+    private val importSaveLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                val result = WrapperSaveManager.importSave(this, uri)
+                val msg = result.getOrElse { it.message ?: "Import failed." }
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             }
         }
 
@@ -74,7 +93,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
 
         setupGraphicsSpinners()
 
-        val swDynamicHud = findViewById<Switch>(R.id.sw_dynamic_hud)
+        swDynamicHud = findViewById(R.id.sw_dynamic_hud)
         swDynamicHud.isChecked = config.dynamicHudEnabled
         swDynamicHud.setOnCheckedChangeListener { _, isChecked -> config.dynamicHudEnabled = isChecked }
 
@@ -103,11 +122,11 @@ class WrapperLauncherActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_export_save).setOnClickListener {
-            Toast.makeText(this, "Export Save will be wired in Step 3.", Toast.LENGTH_SHORT).show()
+            exportSaveLauncher.launch(WrapperSaveManager.suggestedExportFileName())
         }
 
         findViewById<Button>(R.id.btn_import_save).setOnClickListener {
-            Toast.makeText(this, "Import Save will be wired in Step 3.", Toast.LENGTH_SHORT).show()
+            importSaveLauncher.launch(arrayOf("*/*"))
         }
 
         findViewById<Button>(R.id.btn_open_dolphin).setOnClickListener {
@@ -129,6 +148,13 @@ class WrapperLauncherActivity : AppCompatActivity() {
         autoDetectDiscs()
         refreshDiscStatus()
         txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::swDynamicHud.isInitialized) {
+            swDynamicHud.isChecked = config.dynamicHudEnabled
+        }
     }
 
     private fun setupGraphicsSpinners() {

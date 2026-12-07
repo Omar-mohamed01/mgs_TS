@@ -63,7 +63,6 @@ object WrapperLaunchHelper {{
 
 def generate_gpu_driver_helper() -> None:
     helper = ANDROID_MAIN / "java/org/dolphinemu/dolphinemu/wrapper/WrapperGpuDriverHelper.kt"
-    # Detect Dolphin's SettingsActivity & MenuTag for GPU_DRIVERS / GRAPHICS if available
     settings_kt = next(ANDROID_MAIN.rglob("SettingsActivity.kt"), None)
     menutag_kt = next(ANDROID_MAIN.rglob("MenuTag.kt"), None)
     body = 'activity.startActivity(Intent(activity, MainActivity::class.java))'
@@ -100,6 +99,80 @@ object WrapperGpuDriverHelper {{
         encoding="utf-8",
     )
     print(f"Generated WrapperGpuDriverHelper -> {body}")
+
+
+def patch_emulation_hud_toggle() -> None:
+    emu_kt = next(ANDROID_MAIN.rglob("EmulationActivity.kt"), None)
+    if not emu_kt:
+        print("EmulationActivity.kt not found; skipping HUD toggle hook.")
+        return
+
+    src = emu_kt.read_text(encoding="utf-8")
+    if "menu_wrapper_hud_mode" in src:
+        print("EmulationActivity.kt already contains menu_wrapper_hud_mode.")
+        return
+
+    # 1. Locate emulation menu XML referenced in EmulationActivity.kt or fallback to menu_emulation*.xml
+    menu_ref = re.search(r"R\.menu\.(menu_emulation\w*)", src)
+    menu_name = menu_ref.group(1) if menu_ref else "menu_emulation"
+    menu_xml = next((ANDROID_MAIN / "res").rglob(f"{menu_name}.xml"), None)
+    if not menu_xml:
+        menu_xml = next((ANDROID_MAIN / "res").rglob("menu_emulation*.xml"), None)
+
+    if menu_xml and menu_xml.exists():
+        m_src = menu_xml.read_text(encoding="utf-8")
+        if "menu_wrapper_hud_mode" not in m_src and "</menu>" in m_src:
+            item_xml = (
+                '    <item\n'
+                '        android:id="@+id/menu_wrapper_hud_mode"\n'
+                '        android:title="HUD Mode: Dynamic" />\n'
+            )
+            m_src = m_src.replace("</menu>", item_xml + "</menu>", 1)
+            menu_xml.write_text(m_src, encoding="utf-8")
+            print(f"Injected menu_wrapper_hud_mode into {menu_xml.name}")
+
+    # 2. Import WrapperHudHelper in EmulationActivity.kt
+    if "import org.dolphinemu.dolphinemu.wrapper.WrapperHudHelper" not in src:
+        src = re.sub(
+            r"(^package\s+[\w.]+\s*\n)",
+            r"\1\nimport org.dolphinemu.dolphinemu.wrapper.WrapperHudHelper\n",
+            src,
+            count=1,
+            flags=re.M,
+        )
+
+    # 3. Sync menu item title when menu is prepared/created
+    prep_match = re.search(
+        r"(override\s+fun\s+on(?:PrepareOptionsMenu|CreateOptionsMenu)\s*\([^)]*\)[^{]*\{)",
+        src,
+    )
+    if prep_match:
+        insert_pos = prep_match.end()
+        sync_stmt = (
+            "\n        menu?.findItem(R.id.menu_wrapper_hud_mode)?.title = "
+            "WrapperHudHelper.getMenuTitle(this)\n"
+        )
+        src = src[:insert_pos] + sync_stmt + src[insert_pos:]
+
+    # 4. Handle click inside onNavigationItemSelected or onOptionsItemSelected
+    when_match = re.search(
+        r"(when\s*\(\s*item\.itemId\s*\)\s*\{)",
+        src,
+    )
+    if when_match:
+        w_pos = when_match.end()
+        branch = (
+            "\n            R.id.menu_wrapper_hud_mode -> {\n"
+            "                WrapperHudHelper.toggleHudMode(this)\n"
+            "                item.title = WrapperHudHelper.getMenuTitle(this)\n"
+            "                return true\n"
+            "            }\n"
+        )
+        src = src[:w_pos] + branch + src[w_pos:]
+        emu_kt.write_text(src, encoding="utf-8")
+        print("Patched EmulationActivity.kt with in-game Dynamic/Static HUD toggle.")
+    else:
+        print("Warning: Could not locate 'when (item.itemId)' in EmulationActivity.kt.")
 
 
 def patch_manifest() -> None:
@@ -169,6 +242,7 @@ def main() -> None:
     stage_wrapper_files()
     generate_launch_helper()
     generate_gpu_driver_helper()
+    patch_emulation_hud_toggle()
     patch_manifest()
     patch_exi_ipl_log()
 

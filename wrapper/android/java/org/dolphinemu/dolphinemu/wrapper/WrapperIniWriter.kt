@@ -66,8 +66,6 @@ object WrapperIniWriter {
                 lines.add(secIdx + 1, "$key = $value")
             }
         }
-        file.writeText(lines.joinToString("
-") + "
-")
+        file.writeText(lines.joinToString("\n") + "\n")
     }
 }

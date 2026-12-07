@@ -12,9 +12,9 @@
   - `Discs & saves`: اختيار **Disc 1** و**Disc 2** + أزرار **Export / Import Save**.
 - [x] **الخطوة 2 — ربط الإعدادات بـ Dolphin INI وGPU Driver:** (مُنفّذة محلياً)
   - `WrapperIniWriter.kt` يكتب إعدادات الجرافيك والإحصائيات فعلياً في `Dolphin.ini` / `GFX.ini` قبل الإقلاع + ربط `WrapperGpuDriverHelper` لفتح إعدادات GPU Driver.
-- [ ] **الخطوة 3 — النسخ الاحتياطي للحفظ + قائمة اللعب الجانبية:**
-  - تنفيذ Export / Import Save (`MemoryCardA.USA.raw` / `GCI`).
-  - إضافة خيار التبديل بين **Dynamic HUD** و**Static HUD** في القائمة الجانبية أثناء اللعب (`EmulationActivity`).
+- [x] **الخطوة 3 — النسخ الاحتياطي للحفظ + قائمة اللعب الجانبية:** (مُنفّذة محلياً)
+  - تنفيذ Export / Import Save (`MemoryCardA.USA.raw`) مع فحص الحجم وأخذ نسخة احتياطية `.bak` تلقائياً (`WrapperSaveManager.kt`).
+  - إضافة خيار التبديل بين **Dynamic HUD** و**Static HUD** في القائمة الجانبية أثناء اللعب (`EmulationActivity`) مع مزامنة الحالة (`WrapperHudHelper.kt`).
 - [ ] **الخطوة 4 — الـ Dynamic HUD ثم التعريب:**
   - استخراج Pointers ذاكرة `GGSEA4` (السلاح/الأداة/الحالة) وربطها بـ `InputOverlay`.
   - حسم لغز `font_japanese.bin` (`唖雨窺`) عبر سطر `MGS_TS_FONT_DIAG` واستكمال نصوص التعريب.
