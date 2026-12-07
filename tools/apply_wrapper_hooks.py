@@ -31,38 +31,35 @@ def stage_wrapper_files() -> None:
 
 
 def generate_launch_helper() -> None:
-    # Inspect EmulationActivity.kt to match exact launch signature in upstream Dolphin
     emu_kt = next(ANDROID_MAIN.rglob("EmulationActivity.kt"))
     src = emu_kt.read_text(encoding="utf-8")
     pkg_match = re.search(r"^package\s+([\w.]+)", src, re.M)
     emu_pkg = pkg_match.group(1) if pkg_match else "org.dolphinemu.dolphinemu.activities"
 
     helper = ANDROID_MAIN / "java/org/dolphinemu/dolphinemu/wrapper/WrapperLaunchHelper.kt"
-    # Standard Dolphin EmulationActivity.launch(activity, filePaths, riivolution)
-    # Check parameter count of fun launch(
-    m = re.search(r"fun\s+launch\s*\(([^)]*)\)", src, re.S)
-    params = m.group(1) if m else ""
-    if "riivolution" in params.lower():
-        call = "EmulationActivity.launch(activity, arrayOf(discPath), false)"
+    launches = re.findall(r"fun\s+launch\s*\(([^)]*)\)", src, re.S)
+    params = next((p for p in launches if "Array<String>" in p), launches[0] if launches else "")
+    path_arg = "arrayOf(discPath)" if "Array<String>" in params else "discPath"
+    if "riivolution" in params.lower() or "Boolean" in params:
+        call = f"EmulationActivity.launch(activity, {path_arg}, false)"
     else:
-        call = "EmulationActivity.launch(activity, arrayOf(discPath))"
+        call = f"EmulationActivity.launch(activity, {path_arg})"
 
     helper.write_text(
-        f"""package org.dolphinemu.dolphinemu.wrapper
+        f'''package org.dolphinemu.dolphinemu.wrapper
 
-import android.app.Activity
+import androidx.fragment.app.FragmentActivity
 import {emu_pkg}.EmulationActivity
 
 object WrapperLaunchHelper {{
-    fun launchGame(activity: Activity, discPath: String) {{
+    fun launchGame(activity: FragmentActivity, discPath: String) {{
         {call}
     }}
 }}
-""",
+''',
         encoding="utf-8",
     )
     print(f"Generated WrapperLaunchHelper using {emu_pkg}.EmulationActivity -> {call}")
-
 
 def patch_manifest() -> None:
     manifest = ANDROID_MAIN / "AndroidManifest.xml"
