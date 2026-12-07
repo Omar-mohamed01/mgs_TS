@@ -112,7 +112,6 @@ def patch_emulation_hud_toggle() -> None:
         print("EmulationActivity.kt already contains menu_wrapper_hud_mode.")
         return
 
-    # 1. Locate emulation menu XML referenced in EmulationActivity.kt or fallback to menu_emulation*.xml
     menu_ref = re.search(r"R\.menu\.(menu_emulation\w*)", src)
     menu_name = menu_ref.group(1) if menu_ref else "menu_emulation"
     menu_xml = next((ANDROID_MAIN / "res").rglob(f"{menu_name}.xml"), None)
@@ -131,7 +130,6 @@ def patch_emulation_hud_toggle() -> None:
             menu_xml.write_text(m_src, encoding="utf-8")
             print(f"Injected menu_wrapper_hud_mode into {menu_xml.name}")
 
-    # 2. Import WrapperHudHelper in EmulationActivity.kt
     if "import org.dolphinemu.dolphinemu.wrapper.WrapperHudHelper" not in src:
         src = re.sub(
             r"(^package\s+[\w.]+\s*\n)",
@@ -141,7 +139,6 @@ def patch_emulation_hud_toggle() -> None:
             flags=re.M,
         )
 
-    # 3. Sync menu item title when menu is prepared/created
     prep_match = re.search(
         r"(override\s+fun\s+on(?:PrepareOptionsMenu|CreateOptionsMenu)\s*\([^)]*\)[^{]*\{)",
         src,
@@ -154,11 +151,7 @@ def patch_emulation_hud_toggle() -> None:
         )
         src = src[:insert_pos] + sync_stmt + src[insert_pos:]
 
-    # 4. Handle click inside onNavigationItemSelected or onOptionsItemSelected
-    when_match = re.search(
-        r"(when\s*\(\s*item\.itemId\s*\)\s*\{)",
-        src,
-    )
+    when_match = re.search(r"(when\s*\(\s*item\.itemId\s*\)\s*\{)", src)
     if when_match:
         w_pos = when_match.end()
         branch = (
@@ -173,6 +166,182 @@ def patch_emulation_hud_toggle() -> None:
         print("Patched EmulationActivity.kt with in-game Dynamic/Static HUD toggle.")
     else:
         print("Warning: Could not locate 'when (item.itemId)' in EmulationActivity.kt.")
+
+
+def patch_native_memory_reader() -> None:
+    native_kt = next(ANDROID_MAIN.rglob("NativeLibrary.kt"), None)
+    main_cpp = DOLPHIN / "Source/Android/jni/MainAndroid.cpp"
+    memmap_h = DOLPHIN / "Source/Core/Core/HW/Memmap.h"
+
+    if native_kt and native_kt.exists():
+        n_src = native_kt.read_text(encoding="utf-8")
+        if "readGameMemoryU8" not in n_src:
+            idx = n_src.rfind("}")
+            if idx != -1:
+                decls = (
+                    "\n    @JvmStatic\n"
+                    "    external fun readGameMemoryU8(address: Int): Int\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun readGameMemoryU16(address: Int): Int\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun readGameMemoryU32(address: Int): Int\n"
+                )
+                n_src = n_src[:idx] + decls + n_src[idx:]
+                native_kt.write_text(n_src, encoding="utf-8")
+                print("Patched NativeLibrary.kt with readGameMemoryU8/U16/U32.")
+
+    if main_cpp.exists():
+        c_src = main_cpp.read_text(encoding="utf-8")
+        if "NativeLibrary_readGameMemoryU8" not in c_src:
+            if '#include "Core/HW/Memmap.h"' not in c_src:
+                c_src = c_src.replace(
+                    '#include "Core/System.h"',
+                    '#include "Core/HW/Memmap.h"\n#include "Core/System.h"',
+                    1,
+                )
+
+            use_guard = False
+            if memmap_h.exists():
+                mh_src = memmap_h.read_text(encoding="utf-8")
+                use_guard = bool(re.search(r"Read_U8\s*\(\s*const\s+Core::CPUThreadGuard", mh_src))
+
+            if use_guard:
+                read_u8 = "const Core::CPUThreadGuard guard(system);\n  return static_cast<jint>(system.GetMemory().Read_U8(guard, static_cast<u32>(address)));"
+                read_u16 = "const Core::CPUThreadGuard guard(system);\n  return static_cast<jint>(system.GetMemory().Read_U16(guard, static_cast<u32>(address)));"
+                read_u32 = "const Core::CPUThreadGuard guard(system);\n  return static_cast<jint>(system.GetMemory().Read_U32(guard, static_cast<u32>(address)));"
+            else:
+                read_u8 = "return static_cast<jint>(system.GetMemory().Read_U8(static_cast<u32>(address)));"
+                read_u16 = "return static_cast<jint>(system.GetMemory().Read_U16(static_cast<u32>(address)));"
+                read_u32 = "return static_cast<jint>(system.GetMemory().Read_U32(static_cast<u32>(address)));"
+
+            jni_funcs = f"""
+JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_readGameMemoryU8(
+    JNIEnv*, jclass, jint address)
+{{
+  auto& system = Core::System::GetInstance();
+  if (!Core::IsRunning(system))
+    return 0;
+  {read_u8}
+}}
+
+JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_readGameMemoryU16(
+    JNIEnv*, jclass, jint address)
+{{
+  auto& system = Core::System::GetInstance();
+  if (!Core::IsRunning(system))
+    return 0;
+  {read_u16}
+}}
+
+JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_readGameMemoryU32(
+    JNIEnv*, jclass, jint address)
+{{
+  auto& system = Core::System::GetInstance();
+  if (!Core::IsRunning(system))
+    return 0;
+  {read_u32}
+}}
+"""
+            end_brace = c_src.rfind("}")
+            if end_brace != -1:
+                c_src = c_src[:end_brace] + jni_funcs + c_src[end_brace:]
+                main_cpp.write_text(c_src, encoding="utf-8")
+                print(f"Patched MainAndroid.cpp with JNI memory readers (CPUThreadGuard={use_guard}).")
+
+
+def patch_input_overlay_dynamic_hud() -> None:
+    overlay_kt = next(ANDROID_MAIN.rglob("InputOverlay.kt"), None)
+    if not overlay_kt or not overlay_kt.exists():
+        print("InputOverlay.kt not found; skipping Dynamic HUD overlay hook.")
+        return
+
+    src = overlay_kt.read_text(encoding="utf-8")
+    if "WrapperDynamicHudController" in src:
+        print("InputOverlay.kt already patched for Dynamic HUD.")
+        return
+
+    src = re.sub(
+        r"(^package\s+[\w.]+\s*\n)",
+        r"\1\nimport org.dolphinemu.dolphinemu.wrapper.WrapperDynamicHudController\n",
+        src,
+        count=1,
+        flags=re.M,
+    )
+
+    draw_block = re.search(
+        r"override fun draw\(canvas: Canvas\)\s*\{\s*super\.draw\(canvas\)\s*"
+        r"for \(button in overlayButtons\)\s*\{\s*button\.draw\(canvas\)\s*\}\s*"
+        r"for \(dpad in overlayDpads\)\s*\{\s*dpad\.draw\(canvas\)\s*\}\s*"
+        r"for \(joystick in overlayJoysticks\)\s*\{\s*joystick\.draw\(canvas\)\s*\}\s*\}",
+        src,
+        re.S,
+    )
+    if draw_block:
+        replacement_draw = (
+            "override fun draw(canvas: Canvas) {\n"
+            "        super.draw(canvas)\n\n"
+            "        val dynamicActive = !editMode && WrapperDynamicHudController.tick(context)\n\n"
+            "        for (button in overlayButtons) {\n"
+            "            if (!dynamicActive || WrapperDynamicHudController.isControlVisible(context, button.control)) {\n"
+            "                button.draw(canvas)\n"
+            "            }\n"
+            "        }\n\n"
+            "        for (dpad in overlayDpads) {\n"
+            "            if (!dynamicActive || WrapperDynamicHudController.isControlVisible(context, dpad.getControl(0))) {\n"
+            "                dpad.draw(canvas)\n"
+            "            }\n"
+            "        }\n\n"
+            "        for (joystick in overlayJoysticks) {\n"
+            "            if (!dynamicActive || WrapperDynamicHudController.isControlVisible(context, joystick.xControl)) {\n"
+            "                joystick.draw(canvas)\n"
+            "            }\n"
+            "        }\n\n"
+            "        if (dynamicActive) {\n"
+            "            postInvalidateDelayed(80)\n"
+            "        }\n"
+            "    }"
+        )
+        src = src[:draw_block.start()] + replacement_draw + src[draw_block.end():]
+    else:
+        print("Warning: Could not match draw(canvas) in InputOverlay.kt.")
+
+    btn_loop_target = "        for (button in overlayButtons) {\n            // Determine the button state to apply based on the MotionEvent action flag.\n            when (action) {"
+    if btn_loop_target in src:
+        src = src.replace(
+            btn_loop_target,
+            "        for (button in overlayButtons) {\n"
+            "            if (button.trackId == -1 && !WrapperDynamicHudController.isControlVisible(context, button.control)) {\n"
+            "                continue\n"
+            "            }\n"
+            "            // Determine the button state to apply based on the MotionEvent action flag.\n"
+            "            when (action) {",
+            1,
+        )
+
+    dpad_loop_target = "        for (dpad in overlayDpads) {"
+    if dpad_loop_target in src:
+        src = src.replace(
+            dpad_loop_target,
+            "        for (dpad in overlayDpads) {\n"
+            "            if (dpad.trackId == -1 && !WrapperDynamicHudController.isControlVisible(context, dpad.getControl(0))) {\n"
+            "                continue\n"
+            "            }",
+            1,
+        )
+
+    joy_loop_target = "        for (joystick in overlayJoysticks) {"
+    if joy_loop_target in src:
+        src = src.replace(
+            joy_loop_target,
+            "        for (joystick in overlayJoysticks) {\n"
+            "            if (joystick.trackId == -1 && !WrapperDynamicHudController.isControlVisible(context, joystick.xControl)) {\n"
+            "                continue\n"
+            "            }",
+            1,
+        )
+
+    overlay_kt.write_text(src, encoding="utf-8")
+    print("Patched InputOverlay.kt for Dynamic HUD.")
 
 
 def patch_manifest() -> None:
@@ -243,6 +412,8 @@ def main() -> None:
     generate_launch_helper()
     generate_gpu_driver_helper()
     patch_emulation_hud_toggle()
+    patch_native_memory_reader()
+    patch_input_overlay_dynamic_hud()
     patch_manifest()
     patch_exi_ipl_log()
 

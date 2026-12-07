@@ -19,7 +19,9 @@ object WrapperIniWriter {
         val backendVal = if (config.videoBackend == "OpenGL") "OGL" else "Vulkan"
         val speedVal = when (config.fpsLimit) {
             "Unlimited" -> "0.0"
-            "50%" -> "0.5"
+            "120 FPS" -> "2.0"
+            "45 FPS" -> "0.75"
+            "30 FPS", "50%" -> "0.5"
             else -> "1.0"
         }
         setIniValue(dolphinIni, "Core", "GFXBackend", backendVal)
@@ -37,7 +39,7 @@ object WrapperIniWriter {
         setIniValue(gfxIni, "Settings", "ShowVPS", showPerfVal)
         setIniValue(gfxIni, "Settings", "ShowSpeed", showPerfVal)
 
-        return "INI updated ($backendVal, ${resVal}x, ${config.aspectRatio})"
+        return "INI updated ($backendVal, ${resVal}x, ${config.fpsLimit}, ${config.aspectRatio})"
     }
 
     private fun setIniValue(file: File, section: String, key: String, value: String) {

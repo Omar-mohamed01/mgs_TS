@@ -180,7 +180,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
 
-        val fpsOpts = listOf("100%", "Unlimited", "50%")
+        val fpsOpts = listOf("60 FPS", "45 FPS", "30 FPS", "120 FPS", "Unlimited")
         val spnFps = findViewById<Spinner>(R.id.spn_fps_limit)
         spnFps.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, fpsOpts)
         spnFps.setSelection(fpsOpts.indexOf(config.fpsLimit).coerceAtLeast(0))

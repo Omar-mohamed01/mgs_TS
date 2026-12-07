@@ -40,10 +40,30 @@ class WrapperConfig(context: Context) {
         set(value) = prefs.edit().putInt("internal_resolution", value).apply()
 
     var fpsLimit: String
-        get() = prefs.getString("fps_limit", "100%") ?: "100%"
+        get() {
+            val raw = prefs.getString("fps_limit", "60 FPS") ?: "60 FPS"
+            return when (raw) {
+                "100%" -> "60 FPS"
+                "50%" -> "30 FPS"
+                else -> raw
+            }
+        }
         set(value) = prefs.edit().putString("fps_limit", value).apply()
 
     var aspectRatio: String
         get() = prefs.getString("aspect_ratio", "16:9") ?: "16:9"
         set(value) = prefs.edit().putString("aspect_ratio", value).apply()
+
+    // GGSEA4 RAM addresses (0 = unconfigured until verified)
+    var addrGameState: Int
+        get() = prefs.getInt("addr_game_state", 0)
+        set(value) = prefs.edit().putInt("addr_game_state", value).apply()
+
+    var addrFirstPerson: Int
+        get() = prefs.getInt("addr_first_person", 0)
+        set(value) = prefs.edit().putInt("addr_first_person", value).apply()
+
+    var addrEquippedWeapon: Int
+        get() = prefs.getInt("addr_equipped_weapon", 0)
+        set(value) = prefs.edit().putInt("addr_equipped_weapon", value).apply()
 }
