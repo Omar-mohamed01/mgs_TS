@@ -70,9 +70,8 @@ def patch_manifest() -> None:
     if "WrapperLauncherActivity" in src:
         return
 
-    # Move MAIN/LAUNCHER intent-filter from MainActivity to WrapperLauncherActivity
     launcher_filter = re.search(
-        r"(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>)",
+        r'(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>)',
         src,
         re.S,
     )
@@ -81,23 +80,22 @@ def patch_manifest() -> None:
         src = src.replace(filter_xml, "", 1)
     else:
         filter_xml = (
-            "<intent-filter>"
-            "<action android:name="android.intent.action.MAIN" />"
-            "<category android:name="android.intent.category.LAUNCHER" />"
-            "</intent-filter>"
+            '<intent-filter>'
+            '<action android:name="android.intent.action.MAIN" />'
+            '<category android:name="android.intent.category.LAUNCHER" />'
+            '</intent-filter>'
         )
 
     wrapper_activity = (
-        f"\n        <activity\n"
-        f"            android:name="org.dolphinemu.dolphinemu.wrapper.WrapperLauncherActivity"\n"
-        f"            android:exported="true">\n"
-        f"            {filter_xml}\n"
-        f"        </activity>\n"
+        '\n        <activity\n'
+        '            android:name="org.dolphinemu.dolphinemu.wrapper.WrapperLauncherActivity"\n'
+        '            android:exported="true">\n'
+        f'            {filter_xml}\n'
+        '        </activity>\n'
     )
     src = src.replace("</application>", wrapper_activity + "    </application>", 1)
     manifest.write_text(src, encoding="utf-8")
     print("Patched AndroidManifest.xml with WrapperLauncherActivity as LAUNCHER.")
-
 
 def patch_exi_ipl_log() -> None:
     ipl_cpp = DOLPHIN / "Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp"
