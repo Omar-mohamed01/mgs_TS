@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mgs_bg_dark">#111316</color>
+    <color name="mgs_surface">#1A1D22</color>
+    <color name="mgs_surface_elevated">#23272E</color>
+    <color name="mgs_border">#353B45</color>
+    <color name="mgs_red_primary">#C91E2B</color>
+    <color name="mgs_red_bright">#E82C3A</color>
+    <color name="mgs_white">#F2F4F7</color>
+    <color name="mgs_gray_light">#C2C8D1</color>
+    <color name="mgs_gray_muted">#8A93A0</color>
+</resources>

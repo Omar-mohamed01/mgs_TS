@@ -36,7 +36,10 @@
     ~471-558 MiB, /shared/vox.dat ~93 MiB) can be patched without full-file copies.
   -->
   <patch id="patch_codec_text">
-    <!-- /shared/codec.dat (12,409,824 B on Disc 1 & Disc 2) -->
+    <!-- /shared/codec.dat (opening dock call test) -->
+    <file disc="/shared/codec.dat" external="codec_28931.bin" offset="0xB01054" length="41" resize="false" />
+    <file disc="/shared/codec.dat" external="codec_28932.bin" offset="0xB0107E" length="45" resize="false" />
+    <file disc="/shared/codec.dat" external="codec_28933.bin" offset="0xB010AC" length="56" resize="false" />
   </patch>
 
   <patch id="patch_vox_subtitles">

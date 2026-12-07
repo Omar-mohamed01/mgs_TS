@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Stage MGS:TS Android Wrapper files and apply resilient hooks into dolphin-src."""
+
+import re
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOLPHIN = ROOT / "dolphin-src"
+ANDROID_MAIN = DOLPHIN / "Source/Android/app/src/main"
+
+
+def stage_wrapper_files() -> None:
+    wrapper_java = ROOT / "wrapper/android/java"
+    if wrapper_java.exists():
+        shutil.copytree(wrapper_java, ANDROID_MAIN / "java", dirs_exist_ok=True)
+
+    wrapper_res = ROOT / "wrapper/android/res"
+    if wrapper_res.exists():
+        shutil.copytree(wrapper_res, ANDROID_MAIN / "res", dirs_exist_ok=True)
+
+    # Stage Riivolution localization assets inside APK
+    riiv_dest = ANDROID_MAIN / "assets/Wrapper/Riivolution"
+    riiv_dest.mkdir(parents=True, exist_ok=True)
+    xml_src = ROOT / "localization/ggse01/GGSE_AR.xml"
+    if xml_src.exists():
+        shutil.copy2(xml_src, riiv_dest / "GGSE_AR.xml")
+    ar_dir = ROOT / "localization/ggse01/GGSE_AR"
+    if ar_dir.exists():
+        shutil.copytree(ar_dir, riiv_dest / "GGSE_AR", dirs_exist_ok=True)
+
+
+def generate_launch_helper() -> None:
+    # Inspect EmulationActivity.kt to match exact launch signature in upstream Dolphin
+    emu_kt = next(ANDROID_MAIN.rglob("EmulationActivity.kt"))
+    src = emu_kt.read_text(encoding="utf-8")
+    pkg_match = re.search(r"^package\s+([\w.]+)", src, re.M)
+    emu_pkg = pkg_match.group(1) if pkg_match else "org.dolphinemu.dolphinemu.activities"
+
+    helper = ANDROID_MAIN / "java/org/dolphinemu/dolphinemu/wrapper/WrapperLaunchHelper.kt"
+    # Standard Dolphin EmulationActivity.launch(activity, filePaths, riivolution)
+    # Check parameter count of fun launch(
+    m = re.search(r"fun\s+launch\s*\(([^)]*)\)", src, re.S)
+    params = m.group(1) if m else ""
+    if "riivolution" in params.lower():
+        call = "EmulationActivity.launch(activity, arrayOf(discPath), false)"
+    else:
+        call = "EmulationActivity.launch(activity, arrayOf(discPath))"
+
+    helper.write_text(
+        f"""package org.dolphinemu.dolphinemu.wrapper
+
+import android.app.Activity
+import {emu_pkg}.EmulationActivity
+
+object WrapperLaunchHelper {{
+    fun launchGame(activity: Activity, discPath: String) {{
+        {call}
+    }}
+}}
+""",
+        encoding="utf-8",
+    )
+    print(f"Generated WrapperLaunchHelper using {emu_pkg}.EmulationActivity -> {call}")
+
+
+def patch_manifest() -> None:
+    manifest = ANDROID_MAIN / "AndroidManifest.xml"
+    src = manifest.read_text(encoding="utf-8")
+    if "WrapperLauncherActivity" in src:
+        return
+
+    # Move MAIN/LAUNCHER intent-filter from MainActivity to WrapperLauncherActivity
+    launcher_filter = re.search(
+        r"(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>)",
+        src,
+        re.S,
+    )
+    if launcher_filter:
+        filter_xml = launcher_filter.group(1)
+        src = src.replace(filter_xml, "", 1)
+    else:
+        filter_xml = (
+            "<intent-filter>"
+            "<action android:name="android.intent.action.MAIN" />"
+            "<category android:name="android.intent.category.LAUNCHER" />"
+            "</intent-filter>"
+        )
+
+    wrapper_activity = (
+        f"\n        <activity\n"
+        f"            android:name="org.dolphinemu.dolphinemu.wrapper.WrapperLauncherActivity"\n"
+        f"            android:exported="true">\n"
+        f"            {filter_xml}\n"
+        f"        </activity>\n"
+    )
+    src = src.replace("</application>", wrapper_activity + "    </application>", 1)
+    manifest.write_text(src, encoding="utf-8")
+    print("Patched AndroidManifest.xml with WrapperLauncherActivity as LAUNCHER.")
+
+
+def patch_exi_ipl_log() -> None:
+    ipl_cpp = DOLPHIN / "Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp"
+    if not ipl_cpp.exists():
+        return
+    src = ipl_cpp.read_text(encoding="utf-8")
+    if "MGS_TS_FONT_DIAG" in src:
+        return
+    target = 'LoadFileToIPL(File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + "font_japanese.bin"'
+    if target in src:
+        idx = src.find(";", src.find(target)) + 1
+        diag = (
+            '\n  NOTICE_LOG_FMT(EXPANSIONINTERFACE, '
+            '"MGS_TS_FONT_DIAG: font_japanese path={} first8={:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}", '
+            'File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + "font_japanese.bin", '
+            'm_ipl[0x1aff00], m_ipl[0x1aff01], m_ipl[0x1aff02], m_ipl[0x1aff03], '
+            'm_ipl[0x1aff04], m_ipl[0x1aff05], m_ipl[0x1aff06], m_ipl[0x1aff07]);\n'
+        )
+        src = src[:idx] + diag + src[idx:]
+        ipl_cpp.write_text(src, encoding="utf-8")
+        print("Injected MGS_TS_FONT_DIAG into EXI_DeviceIPL.cpp.")
+
+
+def main() -> None:
+    stage_wrapper_files()
+    generate_launch_helper()
+    patch_manifest()
+    patch_exi_ipl_log()
+
+
+if __name__ == "__main__":
+    main()
