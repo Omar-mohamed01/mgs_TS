@@ -64,35 +64,43 @@ object WrapperLaunchHelper {{
 def patch_manifest() -> None:
     manifest = ANDROID_MAIN / "AndroidManifest.xml"
     src = manifest.read_text(encoding="utf-8")
-    if "WrapperLauncherActivity" in src:
-        return
 
-    launcher_filter = re.search(
-        r'(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>)',
-        src,
-        re.S,
-    )
-    if launcher_filter:
-        filter_xml = launcher_filter.group(1)
-        src = src.replace(filter_xml, "", 1)
-    else:
-        filter_xml = (
-            '<intent-filter>'
-            '<action android:name="android.intent.action.MAIN" />'
-            '<category android:name="android.intent.category.LAUNCHER" />'
-            '</intent-filter>'
+    # تعديل الاسم والأيقونة داخل وسم <application>
+    src = re.sub(r'android:label="[^"]*"', 'android:label="MGS"', src, count=1)
+    src = re.sub(r'android:icon="[^"]*"', 'android:icon="@drawable/ic_mgs_launcher"', src, count=1)
+    if 'android:roundIcon="' in src:
+        src = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@drawable/ic_mgs_launcher"', src, count=1)
+
+    if "WrapperLauncherActivity" not in src:
+        launcher_filter = re.search(
+            r'(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>)',
+            src,
+            re.S,
         )
+        if launcher_filter:
+            filter_xml = launcher_filter.group(1)
+            src = src.replace(filter_xml, "", 1)
+        else:
+            filter_xml = (
+                '<intent-filter>'
+                '<action android:name="android.intent.action.MAIN" />'
+                '<category android:name="android.intent.category.LAUNCHER" />'
+                '</intent-filter>'
+            )
 
-    wrapper_activity = (
-        '\n        <activity\n'
-        '            android:name="org.dolphinemu.dolphinemu.wrapper.WrapperLauncherActivity"\n'
-        '            android:exported="true">\n'
-        f'            {filter_xml}\n'
-        '        </activity>\n'
-    )
-    src = src.replace("</application>", wrapper_activity + "    </application>", 1)
+        wrapper_activity = (
+            '\n        <activity\n'
+            '            android:name="org.dolphinemu.dolphinemu.wrapper.WrapperLauncherActivity"\n'
+            '            android:label="MGS"\n'
+            '            android:exported="true"\n'
+            '            android:theme="@style/Theme.AppCompat.NoActionBar">\n'
+            f'            {filter_xml}\n'
+            '        </activity>\n'
+        )
+        src = src.replace("</application>", wrapper_activity + "    </application>", 1)
+
     manifest.write_text(src, encoding="utf-8")
-    print("Patched AndroidManifest.xml with WrapperLauncherActivity as LAUNCHER.")
+    print("Patched AndroidManifest.xml: label=MGS, icon=@drawable/ic_mgs_launcher, Theme.AppCompat.NoActionBar.")
 
 def patch_exi_ipl_log() -> None:
     ipl_cpp = DOLPHIN / "Source/Core/Core/HW/EXI/EXI_DeviceIPL.cpp"

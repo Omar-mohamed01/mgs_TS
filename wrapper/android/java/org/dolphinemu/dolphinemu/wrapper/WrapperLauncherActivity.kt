@@ -38,6 +38,10 @@ class WrapperLauncherActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            try { File(filesDir, "crash.txt").writeText(e.stackTraceToString()) } catch (_: Exception) {}
+            try { File("/sdcard/Download/mgs_wrapper_crash.txt").writeText(e.stackTraceToString()) } catch (_: Exception) {}
+        }
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_wrapper_launcher)
         config = WrapperConfig(this)
