@@ -125,10 +125,13 @@ def patch_emulation_hud_toggle() -> None:
                 '    <item\n'
                 '        android:id="@+id/menu_wrapper_hud_mode"\n'
                 '        android:title="HUD Mode: Dynamic" />\n'
+                '    <item\n'
+                '        android:id="@+id/menu_wrapper_dump_ram"\n'
+                '        android:title="Dump RAM (MEM1)" />\n'
             )
             m_src = m_src.replace("</menu>", item_xml + "</menu>", 1)
             menu_xml.write_text(m_src, encoding="utf-8")
-            print(f"Injected menu_wrapper_hud_mode into {menu_xml.name}")
+            print(f"Injected HUD + Dump RAM items into {menu_xml.name}")
 
     if "import org.dolphinemu.dolphinemu.wrapper.WrapperHudHelper" not in src:
         src = re.sub(
@@ -160,10 +163,14 @@ def patch_emulation_hud_toggle() -> None:
             "                item.title = WrapperHudHelper.getMenuTitle(this)\n"
             "                return true\n"
             "            }\n"
+            "            R.id.menu_wrapper_dump_ram -> {\n"
+            "                WrapperHudHelper.dumpRamSnapshot(this)\n"
+            "                return true\n"
+            "            }\n"
         )
         src = src[:w_pos] + branch + src[w_pos:]
         emu_kt.write_text(src, encoding="utf-8")
-        print("Patched EmulationActivity.kt with in-game Dynamic/Static HUD toggle.")
+        print("Patched EmulationActivity.kt with HUD toggle + Dump RAM.")
     else:
         print("Warning: Could not locate 'when (item.itemId)' in EmulationActivity.kt.")
 
@@ -184,11 +191,13 @@ def patch_native_memory_reader() -> None:
                     "    @JvmStatic\n"
                     "    external fun readGameMemoryU16(address: Int): Int\n\n"
                     "    @JvmStatic\n"
-                    "    external fun readGameMemoryU32(address: Int): Int\n"
+                    "    external fun readGameMemoryU32(address: Int): Int\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun dumpGameMemory(outputPath: String): Boolean\n"
                 )
                 n_src = n_src[:idx] + decls + n_src[idx:]
                 native_kt.write_text(n_src, encoding="utf-8")
-                print("Patched NativeLibrary.kt with readGameMemoryU8/U16/U32.")
+                print("Patched NativeLibrary.kt with readGameMemoryU8/U16/U32 + dumpGameMemory.")
 
     if main_cpp.exists():
         c_src = main_cpp.read_text(encoding="utf-8")
@@ -209,10 +218,35 @@ def patch_native_memory_reader() -> None:
                 read_u8 = "const Core::CPUThreadGuard guard(system);\n  return static_cast<jint>(system.GetMemory().Read_U8(guard, static_cast<u32>(address)));"
                 read_u16 = "const Core::CPUThreadGuard guard(system);\n  return static_cast<jint>(system.GetMemory().Read_U16(guard, static_cast<u32>(address)));"
                 read_u32 = "const Core::CPUThreadGuard guard(system);\n  return static_cast<jint>(system.GetMemory().Read_U32(guard, static_cast<u32>(address)));"
+                dump_loop = (
+                    "const Core::CPUThreadGuard guard(system);\n"
+                    "  auto& mem = system.GetMemory();\n"
+                    "  std::vector<u8> buf(0x1800000);\n"
+                    "  for (u32 off = 0; off < 0x1800000; off += 4)\n"
+                    "  {\n"
+                    "    const u32 val = mem.Read_U32(guard, 0x80000000u + off);\n"
+                    "    buf[off + 0] = static_cast<u8>((val >> 24) & 0xFF);\n"
+                    "    buf[off + 1] = static_cast<u8>((val >> 16) & 0xFF);\n"
+                    "    buf[off + 2] = static_cast<u8>((val >> 8) & 0xFF);\n"
+                    "    buf[off + 3] = static_cast<u8>(val & 0xFF);\n"
+                    "  }"
+                )
             else:
                 read_u8 = "return static_cast<jint>(system.GetMemory().Read_U8(static_cast<u32>(address)));"
                 read_u16 = "return static_cast<jint>(system.GetMemory().Read_U16(static_cast<u32>(address)));"
                 read_u32 = "return static_cast<jint>(system.GetMemory().Read_U32(static_cast<u32>(address)));"
+                dump_loop = (
+                    "auto& mem = system.GetMemory();\n"
+                    "  std::vector<u8> buf(0x1800000);\n"
+                    "  for (u32 off = 0; off < 0x1800000; off += 4)\n"
+                    "  {\n"
+                    "    const u32 val = mem.Read_U32(0x80000000u + off);\n"
+                    "    buf[off + 0] = static_cast<u8>((val >> 24) & 0xFF);\n"
+                    "    buf[off + 1] = static_cast<u8>((val >> 16) & 0xFF);\n"
+                    "    buf[off + 2] = static_cast<u8>((val >> 8) & 0xFF);\n"
+                    "    buf[off + 3] = static_cast<u8>(val & 0xFF);\n"
+                    "  }"
+                )
 
             jni_funcs = f"""
 JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_readGameMemoryU8(
@@ -241,12 +275,28 @@ JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_readGameMemo
     return 0;
   {read_u32}
 }}
+
+JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_dumpGameMemory(
+    JNIEnv* env, jclass, jstring jOutPath)
+{{
+  auto& system = Core::System::GetInstance();
+  if (!Core::IsRunning(system))
+    return JNI_FALSE;
+  const std::string out_path = GetJString(env, jOutPath);
+  FILE* fp = std::fopen(out_path.c_str(), "wb");
+  if (!fp)
+    return JNI_FALSE;
+  {dump_loop}
+  const size_t written = std::fwrite(buf.data(), 1, buf.size(), fp);
+  std::fclose(fp);
+  return written == buf.size() ? JNI_TRUE : JNI_FALSE;
+}}
 """
             end_brace = c_src.rfind("}")
             if end_brace != -1:
                 c_src = c_src[:end_brace] + jni_funcs + c_src[end_brace:]
                 main_cpp.write_text(c_src, encoding="utf-8")
-                print(f"Patched MainAndroid.cpp with JNI memory readers (CPUThreadGuard={use_guard}).")
+                print(f"Patched MainAndroid.cpp with JNI memory readers + dumpGameMemory (CPUThreadGuard={use_guard}).")
 
 
 def patch_input_overlay_dynamic_hud() -> None:
