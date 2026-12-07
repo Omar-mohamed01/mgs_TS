@@ -1,0 +1,95 @@
+=== 1. NON-AUDIO FST FILES ===
+Count: 1578
+  /.sbas/Sync: 329 B
+  /.sbas/SyncLock: 0 B
+  /demo.dat: 493,955,072 B
+  /main.dol: 1,988,864 B
+  /opening.bnr: 6,496 B
+  /shared/.sbas/Sync: 1,137 B
+  /shared/.sbas/SyncLock: 0 B
+  /shared/DebugImages.tpl: 1,835,136 B
+  /shared/audio/banks/.sbas/Sync: 5,484 B
+  /shared/audio/banks/.sbas/SyncLock: 0 B
+  /shared/audio/banks/bank001.spd: 2,481,256 B
+  /shared/audio/banks/bank001.spt: 21,606 B
+  /shared/audio/banks/bank003.spd: 2,167,834 B
+  /shared/audio/banks/bank003.spt: 26,310 B
+  /shared/audio/banks/bank006.spd: 2,032,853 B
+  /shared/audio/banks/bank006.spt: 21,772 B
+  /shared/audio/banks/bank008.spd: 2,098,461 B
+  /shared/audio/banks/bank008.spt: 18,456 B
+  /shared/audio/banks/bank013.spd: 2,033,464 B
+  /shared/audio/banks/bank013.spt: 21,044 B
+  /shared/audio/banks/bank015.spd: 1,723,454 B
+  /shared/audio/banks/bank015.spt: 20,526 B
+  /shared/audio/banks/bank019.spd: 1,772,357 B
+  /shared/audio/banks/bank019.spt: 13,284 B
+  /shared/audio/banks/bank020.spd: 1,816,099 B
+  /shared/audio/banks/bank020.spt: 24,434 B
+  /shared/audio/banks/bank023.spd: 1,654,605 B
+  /shared/audio/banks/bank023.spt: 17,574 B
+  /shared/audio/banks/bank025.spd: 2,475,099 B
+  /shared/audio/banks/bank025.spt: 17,080 B
+  /shared/audio/banks/bank026.spd: 768,478 B
+  /shared/audio/banks/bank026.spt: 4,642 B
+  /shared/audio/banks/bank031.spd: 1,700,085 B
+  /shared/audio/banks/bank031.spt: 17,916 B
+  /shared/audio/banks/bank048.spd: 1,470,612 B
+  /shared/audio/banks/bank048.spt: 348 B
+  /shared/audio/banks/bank049.spd: 1,557,407 B
+  /shared/audio/banks/bank049.spt: 20,094 B
+  /shared/audio/stream/.sbas/Sync: 109,211 B
+  /shared/audio/stream/.sbas/SyncLock: 0 B
+
+=== 2. CODEC.DAT STRUCTURE ===
+First 'Snake!' at offset 0x114
+0000: 7c 00 00 80 a6 00 00 80 f6 00 00 80 1f 01 00 80  |...............
+0010: 46 01 00 80 93 01 00 80 ca 01 00 80 13 02 00 80  F...............
+0020: 55 02 00 80 80 02 00 80 b3 02 00 80 04 03 00 80  U...............
+0030: 2c 03 00 80 52 03 00 80 93 03 00 80 b1 03 00 80  ,...R...........
+0040: 53 6e 61 6b 65 21 20 57 68 61 74 20 61 72 65 20  Snake! What are 
+0050: 79 6f 75 20 64 6f 69 6e 67 3f 20 54 61 6b 65 20  you doing? Take 
+0060: 63 61 72 65 0a 6f 66 20 74 68 65 20 62 61 64 20  care.of the bad 
+0070: 67 75 79 73 20 61 6e 64 20 67 65 74 20 74 68 65  guys and get the
+0080: 20 68 65 6c 6c 20 6f 75 74 20 6f 66 0a 74 68 65   hell out of.the
+0090: 72 65 21 0a 00 59 6f 75 20 62 65 74 74 65 72 20  re!..You better 
+00a0: 75 73 65 20 74 68 61 74 20 77 65 61 70 6f 6e 20  use that weapon 
+00b0: 79 6f 75 20 66 6f 75 6e 64 21 0a 00 54 72 79 20  you found!..Try 
+
+=== 3. VOX.DAT SUBTITLE CHUNK ===
+'subtitle' at 0x4c:
+0000: f5 31 93 00 24 00 00 00 4d 69 73 73 69 6e 67 20  .1..$...Missing 
+0010: 73 75 62 74 69 74 6c 65 00 00 00 00 00 00 00 00  subtitle........
+0020: 00 00 00 00 00 07 00 04 00 00 00 40 00 00 00 00  ...........@....
+0030: 00 00 00 00 24 00 00 00 00 00 00 00 ca 04 00 00  ....$...........
+0040: f5 31 93 00 24 00 00 00 4d 69 73 73 69 6e 67 20  .1..$...Missing 
+0050: 73 75 62 74 69 74 6c 65 00 00 00 00 00 00 00 00  subtitle........
+0060: 00 00 00 00 00 00 00 f0 00 00 00 10 00 00 01 2c  ...............,
+0070: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+0080: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+0090: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+00a0: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+
+=== 4. DEMO.DAT & STAGE.DAT HEADERS ===
+--- /demo.dat ---
+0000: 00 00 00 10 00 00 00 10 00 00 00 00 00 00 00 02  ................
+0010: 00 00 00 02 00 00 22 00 00 00 00 00 00 00 00 00  ......".........
+0020: 00 00 00 b0 00 00 21 db 78 9c 85 dd 05 58 56 c9  ......!.x....XV.
+0030: f7 07 70 42 6c 11 0b 91 16 b0 30 31 50 11 f0 fa  ..pBl.....01P...
+0040: be e7 80 82 02 b6 2e 76 d7 9a 98 58 98 08 8a d8  .......v...X....
+0050: 85 dd b5 76 61 22 28 16 f6 da b5 f6 aa 6b ec 2a  ...va"(......k.*
+0060: 6b fb f7 ce fd ff 8e e3 cc f3 ee ec b3 3e 0b 16  k............>..
+0070: 9f 7d b9 ef bd 33 67 be 33 67 ac 95 95 8d 95 95  .}...3g.3g......
+--- /stage.dat ---
+0000: 40 1d 11 41 00 01 00 01 00 72 cc cc 00 03 5c 14  @..A.....r....\.
+0010: 72 5f 63 6d 6d 6e 00 00 00 00 00 01 72 5f 73 6e  r_cmmn......r_sn
+0020: 61 00 00 00 00 00 05 19 72 5f 74 75 78 00 00 00  a.......r_tux...
+0030: 00 00 0a ff 72 5f 74 69 74 6c 65 00 00 00 10 d5  ....r_title.....
+0040: 73 6e 61 5f 6e 6f 64 00 00 00 14 67 73 6e 61 5f  sna_nod....gsna_
+0050: 6e 6f 74 00 00 00 14 ff 6d 72 6c 5f 64 65 66 00  not.....mrl_def.
+0060: 00 00 15 c3 6d 72 6c 5f 73 6e 6b 00 00 00 16 65  ....mrl_snk....e
+0070: 6d 72 6c 5f 64 69 73 00 00 00 17 1a 6d 72 6c 5f  mrl_dis.....mrl_
+
+=== 5. UI / WEAPON / FONT PROBE IN MAIN.DOL & MGSO.REL ===
+  /main.dol: []
+  /shared/mgso.rel: ['SOCOM', 'FAMAS']
