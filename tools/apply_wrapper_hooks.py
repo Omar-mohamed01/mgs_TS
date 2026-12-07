@@ -112,12 +112,8 @@ def patch_emulation_hud_toggle() -> None:
         print("EmulationActivity.kt already contains menu_wrapper_hud_mode.")
         return
 
-    menu_ref = re.search(r"R\.menu\.(menu_emulation\w*)", src)
-    menu_name = menu_ref.group(1) if menu_ref else "menu_emulation"
-    menu_xml = next((ANDROID_MAIN / "res").rglob(f"{menu_name}.xml"), None)
-    if not menu_xml:
-        menu_xml = next((ANDROID_MAIN / "res").rglob("menu_emulation*.xml"), None)
-
+    # Inject items into menu_overlay_controls_gc.xml (the Overlay Controls menu in EmulationActivity)
+    menu_xml = next((ANDROID_MAIN / "res").rglob("menu_overlay_controls_gc.xml"), None)
     if menu_xml and menu_xml.exists():
         m_src = menu_xml.read_text(encoding="utf-8")
         if "menu_wrapper_hud_mode" not in m_src and "</menu>" in m_src:
@@ -132,6 +128,8 @@ def patch_emulation_hud_toggle() -> None:
             m_src = m_src.replace("</menu>", item_xml + "</menu>", 1)
             menu_xml.write_text(m_src, encoding="utf-8")
             print(f"Injected HUD + Dump RAM items into {menu_xml.name}")
+    else:
+        print("Warning: menu_overlay_controls_gc.xml not found.")
 
     if "import org.dolphinemu.dolphinemu.wrapper.WrapperHudHelper" not in src:
         src = re.sub(
@@ -142,23 +140,23 @@ def patch_emulation_hud_toggle() -> None:
             flags=re.M,
         )
 
-    prep_match = re.search(
-        r"(override\s+fun\s+on(?:PrepareOptionsMenu|CreateOptionsMenu)\s*\([^)]*\)[^{]*\{)",
-        src,
-    )
-    if prep_match:
-        insert_pos = prep_match.end()
-        sync_stmt = (
-            "\n        menu?.findItem(R.id.menu_wrapper_hud_mode)?.title = "
-            "WrapperHudHelper.getMenuTitle(this)\n"
+    # Sync HUD mode label when showOverlayControlsMenu opens
+    anchor = "popup.setOnMenuItemClickListener { item: MenuItem -> onOptionsItemSelected(item) }"
+    if anchor in src:
+        sync_code = (
+            "if (!wii) {\n"
+            "            menu.findItem(R.id.menu_wrapper_hud_mode)?.title = WrapperHudHelper.getMenuTitle(this)\n"
+            "        }\n        "
         )
-        src = src[:insert_pos] + sync_stmt + src[insert_pos:]
+        src = src.replace(anchor, sync_code + anchor, 1)
 
-    when_match = re.search(r"(when\s*\(\s*item\.itemId\s*\)\s*\{)", src)
-    if when_match:
-        w_pos = when_match.end()
-        branch = (
-            "\n            R.id.menu_wrapper_hud_mode -> {\n"
+    # Handle clicks inside onOptionsItemSelected(item: MenuItem)
+    opt_match = re.search(r"(override\s+fun\s+onOptionsItemSelected\s*\(\s*item\s*:\s*MenuItem\s*\)\s*:\s*Boolean\s*\{)", src)
+    if opt_match:
+        pos = opt_match.end()
+        handler = (
+            "\n        when (item.itemId) {\n"
+            "            R.id.menu_wrapper_hud_mode -> {\n"
             "                WrapperHudHelper.toggleHudMode(this)\n"
             "                item.title = WrapperHudHelper.getMenuTitle(this)\n"
             "                return true\n"
@@ -167,12 +165,13 @@ def patch_emulation_hud_toggle() -> None:
             "                WrapperHudHelper.dumpRamSnapshot(this)\n"
             "                return true\n"
             "            }\n"
+            "        }\n"
         )
-        src = src[:w_pos] + branch + src[w_pos:]
+        src = src[:pos] + handler + src[pos:]
         emu_kt.write_text(src, encoding="utf-8")
-        print("Patched EmulationActivity.kt with HUD toggle + Dump RAM.")
+        print("Patched EmulationActivity.kt onOptionsItemSelected with HUD toggle + Dump RAM.")
     else:
-        print("Warning: Could not locate 'when (item.itemId)' in EmulationActivity.kt.")
+        print("Warning: Could not locate onOptionsItemSelected in EmulationActivity.kt.")
 
 
 def patch_native_memory_reader() -> None:
@@ -470,4 +469,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
