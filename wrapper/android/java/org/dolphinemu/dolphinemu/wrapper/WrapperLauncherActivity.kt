@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.Spinner
@@ -21,18 +22,25 @@ import java.io.File
 class WrapperLauncherActivity : AppCompatActivity() {
     private lateinit var config: WrapperConfig
     private lateinit var txtDiscStatus: TextView
-    private lateinit var txtDiscPath: TextView
+    private lateinit var txtDisc1Path: TextView
+    private lateinit var txtDisc2Path: TextView
     private lateinit var txtDiagInfo: TextView
     private lateinit var txtRiivolutionStatus: TextView
 
-    private val pickDiscLauncher =
+    private val pickDisc1Launcher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 config.disc1Path = uri.toString()
+                refreshDiscStatus()
+            }
+        }
+
+    private val pickDisc2Launcher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                config.disc2Path = uri.toString()
                 refreshDiscStatus()
             }
         }
@@ -52,32 +60,54 @@ class WrapperLauncherActivity : AppCompatActivity() {
         DirectoryInitialization.start(this)
 
         txtDiscStatus = findViewById(R.id.txt_disc_status)
-        txtDiscPath = findViewById(R.id.txt_disc_path)
+        txtDisc1Path = findViewById(R.id.txt_disc1_path)
+        txtDisc2Path = findViewById(R.id.txt_disc2_path)
         txtDiagInfo = findViewById(R.id.txt_diag_info)
         txtRiivolutionStatus = findViewById(R.id.txt_riivolution_status)
 
         setupAccordion(R.id.hdr_graphics, R.id.body_graphics, "Graphics & performance")
         setupAccordion(R.id.hdr_controls, R.id.body_controls, "Controls")
+        setupAccordion(R.id.hdr_overlay, R.id.body_overlay, "Overlay")
         setupAccordion(R.id.hdr_localization, R.id.body_localization, "Localization & mods")
         setupAccordion(R.id.hdr_discs, R.id.body_discs, "Discs & saves")
-        setupAccordion(R.id.hdr_overlay, R.id.body_overlay, "Overlay & Dynamic HUD")
         setupAccordion(R.id.hdr_diagnostics, R.id.body_diagnostics, "Diagnostics")
 
-        val spnBackend = findViewById<Spinner>(R.id.spn_backend)
-        val backends = listOf("Vulkan", "OpenGL")
-        spnBackend.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, backends)
-        spnBackend.setSelection(if (config.videoBackend == "OpenGL") 1 else 0)
-
-        val swArabic = findViewById<Switch>(R.id.sw_arabic)
-        swArabic.isChecked = config.arabicEnabled
-        swArabic.setOnCheckedChangeListener { _, isChecked -> config.arabicEnabled = isChecked }
+        setupGraphicsSpinners()
 
         val swDynamicHud = findViewById<Switch>(R.id.sw_dynamic_hud)
         swDynamicHud.isChecked = config.dynamicHudEnabled
         swDynamicHud.setOnCheckedChangeListener { _, isChecked -> config.dynamicHudEnabled = isChecked }
 
-        findViewById<Button>(R.id.btn_pick_disc).setOnClickListener {
-            pickDiscLauncher.launch(arrayOf("*/*"))
+        val swShowFps = findViewById<Switch>(R.id.sw_show_fps)
+        swShowFps.isChecked = config.showFps
+        swShowFps.setOnCheckedChangeListener { _, isChecked -> config.showFps = isChecked }
+
+        val swPerfStats = findViewById<Switch>(R.id.sw_perf_stats)
+        swPerfStats.isChecked = config.showPerfStats
+        swPerfStats.setOnCheckedChangeListener { _, isChecked -> config.showPerfStats = isChecked }
+
+        val swArabic = findViewById<Switch>(R.id.sw_arabic)
+        swArabic.isChecked = config.arabicEnabled
+        swArabic.setOnCheckedChangeListener { _, isChecked -> config.arabicEnabled = isChecked }
+
+        findViewById<Button>(R.id.btn_gpu_driver).setOnClickListener {
+            Toast.makeText(this, "GPU Driver picker will be linked in Step 2.", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.btn_pick_disc1).setOnClickListener {
+            pickDisc1Launcher.launch(arrayOf("*/*"))
+        }
+
+        findViewById<Button>(R.id.btn_pick_disc2).setOnClickListener {
+            pickDisc2Launcher.launch(arrayOf("*/*"))
+        }
+
+        findViewById<Button>(R.id.btn_export_save).setOnClickListener {
+            Toast.makeText(this, "Export Save will be wired in Step 3.", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.btn_import_save).setOnClickListener {
+            Toast.makeText(this, "Import Save will be wired in Step 3.", Toast.LENGTH_SHORT).show()
         }
 
         findViewById<Button>(R.id.btn_open_dolphin).setOnClickListener {
@@ -85,10 +115,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_play).setOnClickListener {
-            config.videoBackend = spnBackend.selectedItem.toString()
-            if (config.disc1Path.isEmpty()) {
-                autoDetectDisc()
-            }
+            if (config.disc1Path.isEmpty()) autoDetectDiscs()
             if (config.disc1Path.isEmpty()) {
                 Toast.makeText(this, "Please select Disc 1 (.rvz / .iso) first.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -98,9 +125,55 @@ class WrapperLauncherActivity : AppCompatActivity() {
             WrapperLaunchHelper.launchGame(this, config.disc1Path)
         }
 
-        autoDetectDisc()
+        autoDetectDiscs()
         refreshDiscStatus()
         txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
+    }
+
+    private fun setupGraphicsSpinners() {
+        val backends = listOf("Vulkan", "OpenGL")
+        val spnBackend = findViewById<Spinner>(R.id.spn_backend)
+        spnBackend.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, backends)
+        spnBackend.setSelection(if (config.videoBackend == "OpenGL") 1 else 0)
+        spnBackend.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                config.videoBackend = backends[pos]
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
+        val resolutions = listOf("1x Native (480p)", "2x (720p)", "3x (1080p)")
+        val spnRes = findViewById<Spinner>(R.id.spn_resolution)
+        spnRes.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, resolutions)
+        spnRes.setSelection((config.internalResolution - 1).coerceIn(0, 2))
+        spnRes.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                config.internalResolution = pos + 1
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
+        val fpsOpts = listOf("100%", "Unlimited", "50%")
+        val spnFps = findViewById<Spinner>(R.id.spn_fps_limit)
+        spnFps.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, fpsOpts)
+        spnFps.setSelection(fpsOpts.indexOf(config.fpsLimit).coerceAtLeast(0))
+        spnFps.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                config.fpsLimit = fpsOpts[pos]
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
+        val aspects = listOf("16:9", "4:3")
+        val spnAspect = findViewById<Spinner>(R.id.spn_aspect)
+        spnAspect.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, aspects)
+        spnAspect.setSelection(if (config.aspectRatio == "4:3") 1 else 0)
+        spnAspect.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                config.aspectRatio = aspects[pos]
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
     }
 
     private fun setupAccordion(headerId: Int, bodyId: Int, title: String) {
@@ -113,30 +186,39 @@ class WrapperLauncherActivity : AppCompatActivity() {
         }
     }
 
-    private fun autoDetectDisc() {
-        if (config.disc1Path.isNotEmpty()) return
+    private fun autoDetectDiscs() {
         val mgsDir = File("/sdcard/Mgs")
-        val found = mgsDir.listFiles()?.firstOrNull {
-            val n = it.name.lowercase()
-            (n.endsWith(".rvz") || n.endsWith(".iso")) && n.contains("disc 1")
-        } ?: mgsDir.listFiles()?.firstOrNull {
+        val list = mgsDir.listFiles()?.filter {
             val n = it.name.lowercase()
             n.endsWith(".rvz") || n.endsWith(".iso")
+        } ?: return
+
+        if (config.disc1Path.isEmpty()) {
+            val d1 = list.firstOrNull { it.name.lowercase().contains("disc 1") } ?: list.firstOrNull()
+            if (d1 != null) config.disc1Path = d1.absolutePath
         }
-        if (found != null && found.exists()) {
-            config.disc1Path = found.absolutePath
+        if (config.disc2Path.isEmpty()) {
+            val d2 = list.firstOrNull { it.name.lowercase().contains("disc 2") }
+            if (d2 != null) config.disc2Path = d2.absolutePath
         }
     }
 
+    private fun cleanDisplayName(rawPath: String): String {
+        val decoded = Uri.decode(rawPath)
+        return decoded.substringAfterLast('/').substringAfterLast(':')
+    }
+
     private fun refreshDiscStatus() {
-        val p = config.disc1Path
-        if (p.isEmpty()) {
-            txtDiscStatus.text = "Disc 1 not selected — open Discs & saves to select .rvz"
-            txtDiscPath.text = "No file selected"
+        val p1 = config.disc1Path
+        val p2 = config.disc2Path
+        if (p1.isEmpty()) {
+            txtDiscStatus.text = "Disc 1 not selected — open Discs & saves"
+            txtDisc1Path.text = "Disc 1: Not selected"
         } else {
-            val name = p.substringAfterLast('/')
-            txtDiscStatus.text = "Ready: $name"
-            txtDiscPath.text = p
+            val name1 = cleanDisplayName(p1)
+            txtDiscStatus.text = "Ready: $name1"
+            txtDisc1Path.text = "Disc 1: $name1"
         }
+        txtDisc2Path.text = if (p2.isEmpty()) "Disc 2: Not selected" else "Disc 2: ${cleanDisplayName(p2)}"
     }
 }

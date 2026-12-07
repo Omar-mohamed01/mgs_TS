@@ -3,6 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/mgs_bg_dark"
+    android:fitsSystemWindows="true"
     android:orientation="vertical">
 
     <!-- MGS1 Tactical Header -->
@@ -22,7 +23,7 @@
             android:letterSpacing="0.06"
             android:text="METAL GEAR SOLID: THE TWIN SNAKES"
             android:textColor="@color/mgs_white"
-            android:textSize="18sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -40,7 +41,7 @@
             android:id="@+id/txt_version_badge"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="WRAPPER  •  v0.1.0-alpha  •  ARABIC EDITION"
+            android:text="WRAPPER  •  v0.2.0-step1  •  MGS1 EDITION"
             android:textColor="@color/mgs_red_bright"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -50,7 +51,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Disc 1 not selected — open Discs &amp; saves to select .rvz"
+            android:ellipsize="middle"
+            android:singleLine="true"
+            android:text="Disc 1 not selected — open Discs &amp; saves"
             android:textColor="@color/mgs_gray_light"
             android:textSize="13sp" />
     </LinearLayout>
@@ -102,16 +105,64 @@
                         android:text="Video Backend"
                         android:textColor="@color/mgs_gray_muted"
                         android:textSize="12sp" />
-
                     <Spinner
                         android:id="@+id/spn_backend"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp" />
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Internal Resolution"
+                        android:textColor="@color/mgs_gray_muted"
+                        android:textSize="12sp" />
+                    <Spinner
+                        android:id="@+id/spn_resolution"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="FPS Limit"
+                        android:textColor="@color/mgs_gray_muted"
+                        android:textSize="12sp" />
+                    <Spinner
+                        android:id="@+id/spn_fps_limit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Screen Format (Aspect Ratio)"
+                        android:textColor="@color/mgs_gray_muted"
+                        android:textSize="12sp" />
+                    <Spinner
+                        android:id="@+id/spn_aspect"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <Button
+                        android:id="@+id/btn_gpu_driver"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:backgroundTint="@color/mgs_surface_elevated"
+                        android:text="GPU Driver (Step 2)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/mgs_white" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 2. Controls -->
+            <!-- 2. Controls (Dynamic vs Static HUD) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -139,16 +190,78 @@
                     android:paddingBottom="14dp"
                     android:visibility="gone">
 
+                    <Switch
+                        android:id="@+id/sw_dynamic_hud"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="Dynamic HUD (vs Static HUD)"
+                        android:textColor="@color/mgs_white"
+                        android:textSize="14sp"
+                        android:thumbTint="@color/mgs_red_bright" />
+
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Touch overlay &amp; controller mapping can be adjusted in Dolphin settings or in-game menu."
-                        android:textColor="@color/mgs_gray_light"
-                        android:textSize="13sp" />
+                        android:layout_marginTop="6dp"
+                        android:text="Changes touch button icons dynamically based on equipped weapon/state (can also be toggled in-game)."
+                        android:textColor="@color/mgs_gray_muted"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 3. Localization & mods -->
+            <!-- 3. Overlay (Performance Stats) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/mgs_card_bg"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/hdr_overlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="14dp"
+                    android:text="+  Overlay"
+                    android:textColor="@color/mgs_white"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/body_overlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="14dp"
+                    android:visibility="gone">
+
+                    <Switch
+                        android:id="@+id/sw_show_fps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="false"
+                        android:text="Show FPS Counter"
+                        android:textColor="@color/mgs_white"
+                        android:textSize="14sp"
+                        android:thumbTint="@color/mgs_red_bright" />
+
+                    <Switch
+                        android:id="@+id/sw_perf_stats"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:checked="false"
+                        android:text="Show CPU / GPU / RAM Usage"
+                        android:textColor="@color/mgs_white"
+                        android:textSize="14sp"
+                        android:thumbTint="@color/mgs_red_bright" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 4. Localization & mods -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -183,7 +296,8 @@
                         android:checked="true"
                         android:text="Arabic Localization (GGSE_AR Riivolution)"
                         android:textColor="@color/mgs_white"
-                        android:textSize="14sp" />
+                        android:textSize="14sp"
+                        android:thumbTint="@color/mgs_red_bright" />
 
                     <TextView
                         android:id="@+id/txt_riivolution_status"
@@ -196,7 +310,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 4. Discs & saves -->
+            <!-- 5. Discs & saves -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -225,68 +339,70 @@
                     android:visibility="gone">
 
                     <TextView
-                        android:id="@+id/txt_disc_path"
+                        android:id="@+id/txt_disc1_path"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="No file selected"
+                        android:text="Disc 1: Not selected"
                         android:textColor="@color/mgs_gray_light"
                         android:textSize="12sp" />
 
                     <Button
-                        android:id="@+id/btn_pick_disc"
+                        android:id="@+id/btn_pick_disc1"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:backgroundTint="@color/mgs_surface_elevated"
                         android:text="Select Disc 1 (.rvz / .iso)"
+                        android:textAllCaps="false"
                         android:textColor="@color/mgs_white" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 5. Overlay & Dynamic HUD -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/mgs_card_bg"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/hdr_overlay"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="14dp"
-                    android:text="+  Overlay &amp; Dynamic HUD"
-                    android:textColor="@color/mgs_white"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:id="@+id/body_overlay"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="14dp"
-                    android:visibility="gone">
-
-                    <Switch
-                        android:id="@+id/sw_dynamic_hud"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:text="Dynamic Action HUD (Phase 3 ready)"
-                        android:textColor="@color/mgs_white"
-                        android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/txt_disc2_path"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Changes touch button icons dynamically based on equipped weapon/state."
-                        android:textColor="@color/mgs_gray_muted"
+                        android:layout_marginTop="10dp"
+                        android:text="Disc 2: Not selected"
+                        android:textColor="@color/mgs_gray_light"
                         android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btn_pick_disc2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:backgroundTint="@color/mgs_surface_elevated"
+                        android:text="Select Disc 2 (.rvz / .iso)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/mgs_white" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btn_export_save"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/mgs_surface_elevated"
+                            android:text="Export Save"
+                            android:textAllCaps="false"
+                            android:textColor="@color/mgs_white" />
+
+                        <Button
+                            android:id="@+id/btn_import_save"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/mgs_surface_elevated"
+                            android:text="Import Save"
+                            android:textAllCaps="false"
+                            android:textColor="@color/mgs_white" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
@@ -333,6 +449,7 @@
                         android:layout_marginTop="8dp"
                         android:backgroundTint="@color/mgs_surface_elevated"
                         android:text="Open Full Dolphin UI"
+                        android:textAllCaps="false"
                         android:textColor="@color/mgs_white" />
                 </LinearLayout>
             </LinearLayout>
