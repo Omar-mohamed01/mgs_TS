@@ -54,13 +54,21 @@ class WrapperConfig(context: Context) {
         get() = prefs.getString("aspect_ratio", "16:9") ?: "16:9"
         set(value) = prefs.edit().putString("aspect_ratio", value).apply()
 
-    // GGSEA4 RAM addresses (0 = unconfigured until verified)
-    var addrGameState: Int
-        get() = prefs.getInt("addr_game_state", 0)
-        set(value) = prefs.edit().putInt("addr_game_state", value).apply()
+    // Verified GGSEA4 (MGS: The Twin Snakes NTSC-U) RAM addresses
+    var addrPlayerPtr: Int
+        get() = prefs.getInt("addr_player_ptr", 0x8055780Cu.toInt())
+        set(value) = prefs.edit().putInt("addr_player_ptr", value).apply()
+
+    var addrMaxOxygenState: Int
+        get() = prefs.getInt("addr_max_oxygen_state", 0x805A1A1Cu.toInt())
+        set(value) = prefs.edit().putInt("addr_max_oxygen_state", value).apply()
+
+    var addrCodecActive: Int
+        get() = prefs.getInt("addr_codec_active", 0x805A8F1Bu.toInt())
+        set(value) = prefs.edit().putInt("addr_codec_active", value).apply()
 
     var addrFirstPerson: Int
-        get() = prefs.getInt("addr_first_person", 0)
+        get() = prefs.getInt("addr_first_person", 0x805A1A1Eu.toInt())
         set(value) = prefs.edit().putInt("addr_first_person", value).apply()
 
     var addrEquippedWeapon: Int

@@ -112,7 +112,6 @@ def patch_emulation_hud_toggle() -> None:
         print("EmulationActivity.kt already contains menu_wrapper_hud_mode.")
         return
 
-    # Inject items into menu_overlay_controls_gc.xml (the Overlay Controls menu in EmulationActivity)
     menu_xml = next((ANDROID_MAIN / "res").rglob("menu_overlay_controls_gc.xml"), None)
     if menu_xml and menu_xml.exists():
         m_src = menu_xml.read_text(encoding="utf-8")
@@ -128,8 +127,6 @@ def patch_emulation_hud_toggle() -> None:
             m_src = m_src.replace("</menu>", item_xml + "</menu>", 1)
             menu_xml.write_text(m_src, encoding="utf-8")
             print(f"Injected HUD + Dump RAM items into {menu_xml.name}")
-    else:
-        print("Warning: menu_overlay_controls_gc.xml not found.")
 
     if "import org.dolphinemu.dolphinemu.wrapper.WrapperHudHelper" not in src:
         src = re.sub(
@@ -140,7 +137,6 @@ def patch_emulation_hud_toggle() -> None:
             flags=re.M,
         )
 
-    # Sync HUD mode label when showOverlayControlsMenu opens
     anchor = "popup.setOnMenuItemClickListener { item: MenuItem -> onOptionsItemSelected(item) }"
     if anchor in src:
         sync_code = (
@@ -150,7 +146,6 @@ def patch_emulation_hud_toggle() -> None:
         )
         src = src.replace(anchor, sync_code + anchor, 1)
 
-    # Handle clicks inside onOptionsItemSelected(item: MenuItem)
     opt_match = re.search(r"(override\s+fun\s+onOptionsItemSelected\s*\(\s*item\s*:\s*MenuItem\s*\)\s*:\s*Boolean\s*\{)", src)
     if opt_match:
         pos = opt_match.end()
@@ -170,8 +165,6 @@ def patch_emulation_hud_toggle() -> None:
         src = src[:pos] + handler + src[pos:]
         emu_kt.write_text(src, encoding="utf-8")
         print("Patched EmulationActivity.kt onOptionsItemSelected with HUD toggle + Dump RAM.")
-    else:
-        print("Warning: Could not locate onOptionsItemSelected in EmulationActivity.kt.")
 
 
 def patch_native_memory_reader() -> None:
@@ -305,92 +298,49 @@ def patch_input_overlay_dynamic_hud() -> None:
         return
 
     src = overlay_kt.read_text(encoding="utf-8")
-    if "WrapperDynamicHudController" in src:
-        print("InputOverlay.kt already patched for Dynamic HUD.")
+    if "WrapperMgsHudOverlay" in src:
+        print("InputOverlay.kt already patched for WrapperMgsHudOverlay.")
         return
 
     src = re.sub(
         r"(^package\s+[\w.]+\s*\n)",
-        r"\1\nimport org.dolphinemu.dolphinemu.wrapper.WrapperDynamicHudController\n",
+        r"\1\nimport org.dolphinemu.dolphinemu.wrapper.WrapperConfig\nimport org.dolphinemu.dolphinemu.wrapper.WrapperMgsHudOverlay\n",
         src,
         count=1,
         flags=re.M,
     )
 
-    draw_block = re.search(
-        r"override fun draw\(canvas: Canvas\)\s*\{\s*super\.draw\(canvas\)\s*"
-        r"for \(button in overlayButtons\)\s*\{\s*button\.draw\(canvas\)\s*\}\s*"
-        r"for \(dpad in overlayDpads\)\s*\{\s*dpad\.draw\(canvas\)\s*\}\s*"
-        r"for \(joystick in overlayJoysticks\)\s*\{\s*joystick\.draw\(canvas\)\s*\}\s*\}",
-        src,
-        re.S,
-    )
-    if draw_block:
-        replacement_draw = (
-            "override fun draw(canvas: Canvas) {\n"
-            "        super.draw(canvas)\n\n"
-            "        val dynamicActive = !editMode && WrapperDynamicHudController.tick(context)\n\n"
-            "        for (button in overlayButtons) {\n"
-            "            if (!dynamicActive || WrapperDynamicHudController.isControlVisible(context, button.control)) {\n"
-            "                button.draw(canvas)\n"
-            "            }\n"
-            "        }\n\n"
-            "        for (dpad in overlayDpads) {\n"
-            "            if (!dynamicActive || WrapperDynamicHudController.isControlVisible(context, dpad.getControl(0))) {\n"
-            "                dpad.draw(canvas)\n"
-            "            }\n"
-            "        }\n\n"
-            "        for (joystick in overlayJoysticks) {\n"
-            "            if (!dynamicActive || WrapperDynamicHudController.isControlVisible(context, joystick.xControl)) {\n"
-            "                joystick.draw(canvas)\n"
-            "            }\n"
-            "        }\n\n"
-            "        if (dynamicActive) {\n"
-            "            postInvalidateDelayed(80)\n"
+    draw_target = "    override fun draw(canvas: Canvas) {\n        super.draw(canvas)"
+    if draw_target in src:
+        src = src.replace(
+            draw_target,
+            "    override fun draw(canvas: Canvas) {\n"
+            "        super.draw(canvas)\n"
+            "        if (!editMode && WrapperConfig(context).dynamicHudEnabled) {\n"
+            "            WrapperMgsHudOverlay.onDraw(context, canvas, width, height)\n"
+            "            postInvalidateDelayed(60)\n"
+            "            return\n"
+            "        }",
+            1,
+        )
+
+    touch_target = "        if (editMode) {\n            return onTouchWhileEditing(event)\n        }"
+    if touch_target in src:
+        src = src.replace(
+            touch_target,
+            "        if (editMode) {\n"
+            "            return onTouchWhileEditing(event)\n"
             "        }\n"
-            "    }"
-        )
-        src = src[:draw_block.start()] + replacement_draw + src[draw_block.end():]
-    else:
-        print("Warning: Could not match draw(canvas) in InputOverlay.kt.")
-
-    btn_loop_target = "        for (button in overlayButtons) {\n            // Determine the button state to apply based on the MotionEvent action flag.\n            when (action) {"
-    if btn_loop_target in src:
-        src = src.replace(
-            btn_loop_target,
-            "        for (button in overlayButtons) {\n"
-            "            if (button.trackId == -1 && !WrapperDynamicHudController.isControlVisible(context, button.control)) {\n"
-            "                continue\n"
-            "            }\n"
-            "            // Determine the button state to apply based on the MotionEvent action flag.\n"
-            "            when (action) {",
-            1,
-        )
-
-    dpad_loop_target = "        for (dpad in overlayDpads) {"
-    if dpad_loop_target in src:
-        src = src.replace(
-            dpad_loop_target,
-            "        for (dpad in overlayDpads) {\n"
-            "            if (dpad.trackId == -1 && !WrapperDynamicHudController.isControlVisible(context, dpad.getControl(0))) {\n"
-            "                continue\n"
-            "            }",
-            1,
-        )
-
-    joy_loop_target = "        for (joystick in overlayJoysticks) {"
-    if joy_loop_target in src:
-        src = src.replace(
-            joy_loop_target,
-            "        for (joystick in overlayJoysticks) {\n"
-            "            if (joystick.trackId == -1 && !WrapperDynamicHudController.isControlVisible(context, joystick.xControl)) {\n"
-            "                continue\n"
-            "            }",
+            "        if (WrapperConfig(context).dynamicHudEnabled) {\n"
+            "            WrapperMgsHudOverlay.onTouch(context, event, controllerIndex, width, height)\n"
+            "            invalidate()\n"
+            "            return true\n"
+            "        }",
             1,
         )
 
     overlay_kt.write_text(src, encoding="utf-8")
-    print("Patched InputOverlay.kt for Dynamic HUD.")
+    print("Patched InputOverlay.kt with WrapperMgsHudOverlay.")
 
 
 def patch_manifest() -> None:

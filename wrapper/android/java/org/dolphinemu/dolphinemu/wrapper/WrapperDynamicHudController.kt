@@ -6,7 +6,8 @@ import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider.ControlId
 
 /**
- * Controls Dynamic HUD button visibility in InputOverlay across 5 MGS:TS gameplay modes.
+ * Controls Dynamic HUD button visibility in InputOverlay across 5 MGS:TS gameplay modes
+ * using verified GGSEA4 RAM addresses.
  */
 object WrapperDynamicHudController {
     enum class HudMode {
@@ -44,26 +45,37 @@ object WrapperDynamicHudController {
             return true
         }
 
-        val addrState = config.addrGameState
-        val addrFps = config.addrFirstPerson
-        val addrWep = config.addrEquippedWeapon
-
-        // If RAM addresses are not yet bound, stay in Exploration mode cleanly
-        if (addrState == 0 && addrFps == 0 && addrWep == 0) {
-            currentMode = HudMode.EXPLORATION
+        val playerPtr = NativeLibrary.readGameMemoryU32(config.addrPlayerPtr)
+        if (playerPtr == 0) {
+            // Main Menu / Title Screen
+            currentMode = HudMode.CODEC_MENU
             return true
         }
 
-        val gameState = if (addrState != 0) NativeLibrary.readGameMemoryU8(addrState) else 0
-        val inFirstPerson = if (addrFps != 0) NativeLibrary.readGameMemoryU8(addrFps) != 0 else false
-        val weaponId = if (addrWep != 0) NativeLibrary.readGameMemoryU16(addrWep) else 0
+        val maxOxygen = NativeLibrary.readGameMemoryU16(config.addrMaxOxygenState)
+        if (maxOxygen == 0x07D0) {
+            // Cutscene (Player pointer active, gameplay oxygen 0x0DAC not active)
+            currentMode = HudMode.CUTSCENE
+            return true
+        }
 
-        currentMode = when {
-            gameState == 3 -> HudMode.CUTSCENE
-            gameState == 2 -> HudMode.CODEC_MENU
-            gameState == 4 -> HudMode.CONTEXT_HANG
-            inFirstPerson || weaponId > 0 -> HudMode.ARMED_AIM
-            else -> HudMode.EXPLORATION
+        val codecActive = NativeLibrary.readGameMemoryU8(config.addrCodecActive) != 0
+        if (codecActive) {
+            currentMode = HudMode.CODEC_MENU
+            return true
+        }
+
+        val inFirstPerson = NativeLibrary.readGameMemoryU16(config.addrFirstPerson) != 0
+        val weaponId = if (config.addrEquippedWeapon != 0) {
+            NativeLibrary.readGameMemoryU16(config.addrEquippedWeapon)
+        } else {
+            0
+        }
+
+        currentMode = if (inFirstPerson || weaponId > 0) {
+            HudMode.ARMED_AIM
+        } else {
+            HudMode.EXPLORATION
         }
         return true
     }

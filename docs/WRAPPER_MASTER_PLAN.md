@@ -14,7 +14,12 @@
   - `WrapperIniWriter.kt` يكتب إعدادات الجرافيك والإحصائيات فعلياً في `Dolphin.ini` / `GFX.ini` قبل الإقلاع + ربط `WrapperGpuDriverHelper` لفتح إعدادات GPU Driver.
 - [x] **الخطوة 3 — النسخ الاحتياطي للحفظ + قائمة اللعب الجانبية:**
   - تنفيذ Export / Import Save (`MemoryCardA.USA.raw`) مع فحص الحجم وأخذ نسخة احتياطية `.bak` تلقائياً (`WrapperSaveManager.kt`).
-  - إضافة خيار التبديل بين **Dynamic HUD** و**Static HUD** في القائمة الجانبية أثناء اللعب (`EmulationActivity`) مع مزامنة الحالة (`WrapperHudHelper.kt`).
+  - إضافة خيار التبديل بين **Dynamic HUD** و**Static HUD** في القائمة الجانبية (`Overlay Controls`) مع مزامنة الحالة (`WrapperHudHelper.kt`).
 - [/] **الخطوة 4 — الـ Dynamic HUD ثم التعريب:**
-  - بناء جسر JNI لقراءة الرام (`MainAndroid.cpp` + `NativeLibrary.kt`) + ربط `InputOverlay.kt` بـ `WrapperDynamicHudController.kt` (الأوضاع الـ 5) + تحديث خيارات FPS Limit (`60 / 45 / 30 / 120 / Unlimited`).
-  - المتبقي: تثبيت عناوين الرام الفعلية لـ `GGSEA4` + حسم لغز `font_japanese.bin` (`唖雨窺`) عبر سطر `MGS_TS_FONT_DIAG` واستكمال نصوص التعريب.
+  - بناء جسر JNI لقراءة الرام (`MainAndroid.cpp` + `NativeLibrary.kt`) + ربط `InputOverlay.kt` بـ `WrapperDynamicHudController.kt` + تحديث خيارات FPS Limit (`60 / 45 / 30 / 120 / Unlimited`).
+  - ربط عناوين `GGSEA4` المستخرجة من `MEM1`:
+    - `0x8055780C` (`u32`): Main Menu (`0`) مقابل داخل اللعبة (`!= 0`)
+    - `0x805A1A1C` (`u16`): Cutscene (`0x07D0`) مقابل اللعب (`0x0DAC`)
+    - `0x805A8F1B` (`u8`): Codec (`1`)
+    - `0x805A1A1E` (`u16`): First-Person / Zoom (`!= 0`)
+  - المتبقي: إضافة عنوان السلاح والتعلق (`EquippedWeapon` / `Context`) لاحقاً + حسم لغز `font_japanese.bin` (`唖雨窺`) عبر سطر `MGS_TS_FONT_DIAG` واستكمال نصوص التعريب.
