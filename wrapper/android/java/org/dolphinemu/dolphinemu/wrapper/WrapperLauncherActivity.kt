@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -64,6 +65,17 @@ class WrapperLauncherActivity : AppCompatActivity() {
             }
         }
 
+    private val importModLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                val result = WrapperAssets.importModZip(this, uri)
+                val msg = result.getOrElse { it.message ?: "Mod import failed." }
+                txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this)
+                txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
             try { File(filesDir, "crash.txt").writeText(e.stackTraceToString()) } catch (_: Exception) {}
@@ -111,7 +123,22 @@ class WrapperLauncherActivity : AppCompatActivity() {
 
         val swArabic = findViewById<Switch>(R.id.sw_arabic)
         swArabic.isChecked = config.arabicEnabled
-        swArabic.setOnCheckedChangeListener { _, isChecked -> config.arabicEnabled = isChecked }
+        swArabic.setOnCheckedChangeListener { _, isChecked ->
+            config.arabicEnabled = isChecked
+            txtRiivolutionStatus.text = WrapperAssets.deployRiivolutionIfNeeded(this, isChecked)
+            txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
+        }
+
+        val locBody = findViewById<ViewGroup>(R.id.body_localization)
+        val btnImportMod = Button(this).apply {
+            text = "Import External Mod (.zip)"
+            setOnClickListener {
+                importModLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            }
+        }
+        locBody.addView(btnImportMod)
+        txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this)
+
 
         findViewById<Button>(R.id.btn_gpu_driver).setOnClickListener {
             WrapperGpuDriverHelper.openGpuDriverSettings(this)
