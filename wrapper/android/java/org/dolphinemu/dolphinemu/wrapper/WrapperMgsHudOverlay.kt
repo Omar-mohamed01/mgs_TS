@@ -66,6 +66,7 @@ object WrapperMgsHudOverlay {
     private var lHeld = false
     private var rHeld = false
     private var isCrouched = false
+    private var zToggled = false
     private var lastMode: WrapperDynamicHudController.HudMode? = null
     private var activeButtons: List<LiveButton> = emptyList()
     private var activeSticks: List<LiveStick> = emptyList()
@@ -132,6 +133,10 @@ object WrapperMgsHudOverlay {
         if (mode != lastMode || (activeButtons.isEmpty() && activeSticks.isEmpty() && activeDpad == null)) {
             if (mode == WrapperDynamicHudController.HudMode.CODEC_MENU || mode == WrapperDynamicHudController.HudMode.CUTSCENE) {
                 isCrouched = false
+                if (zToggled) {
+                    zToggled = false
+                    InputOverrider.setControlState(0, ControlId.GCPAD_Z_BUTTON, 0.0)
+                }
             }
             lastMode = mode
             rebuildFromStore(context, mode)
@@ -183,7 +188,7 @@ object WrapperMgsHudOverlay {
             val by = btn.cyRatio * h
             btn.rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f)
 
-            val pressed = btn.pointerId != -1
+            val pressed = (btn.pointerId != -1) || ((btn.kind == ControlKind.Z_FPS || btn.kind == ControlKind.Z_EXIT) && zToggled)
             val res = if (btn.kind == ControlKind.X_CROUCH && isCrouched) {
                 if (pressed) R.drawable.mgs_x_stand_pressed else R.drawable.mgs_x_stand
             } else {
@@ -345,8 +350,12 @@ object WrapperMgsHudOverlay {
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_X_BUTTON, v)
             ControlKind.Y_ACTION, ControlKind.Y_CLIMB, ControlKind.Y_LOWER, ControlKind.Y_SKIP_CALL ->
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_Y_BUTTON, v)
-            ControlKind.Z_FPS, ControlKind.Z_EXIT ->
-                InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_Z_BUTTON, v)
+            ControlKind.Z_FPS, ControlKind.Z_EXIT -> {
+                if (down) {
+                    zToggled = !zToggled
+                    InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_Z_BUTTON, if (zToggled) 1.0 else 0.0)
+                }
+            }
             ControlKind.SKIP ->
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_START_BUTTON, v)
             ControlKind.WEP_UP, ControlKind.ITEM_UP ->
