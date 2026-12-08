@@ -71,6 +71,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
                 val result = WrapperAssets.importModZip(this, uri)
                 val msg = result.getOrElse { it.message ?: "Mod import failed." }
                 txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this)
+        txtRiivolutionStatus.postDelayed({ txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this) }, 1000)
                 txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             }
@@ -185,6 +186,9 @@ class WrapperLauncherActivity : AppCompatActivity() {
         super.onResume()
         if (::swDynamicHud.isInitialized) {
             swDynamicHud.isChecked = config.dynamicHudEnabled
+        }
+        if (::txtRiivolutionStatus.isInitialized) {
+            txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this)
         }
     }
 
