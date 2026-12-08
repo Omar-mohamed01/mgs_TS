@@ -378,7 +378,15 @@ def patch_manifest() -> None:
             f'            {filter_xml}\n'
             '        </activity>\n'
         )
-        src = src.replace("</application>", wrapper_activity + "    </application>", 1)
+        editor_activity = (
+            '\n        <activity\n'
+            '            android:name="org.dolphinemu.dolphinemu.wrapper.WrapperHudEditorActivity"\n'
+            '            android:label="HUD Layout Editor"\n'
+            '            android:exported="false"\n'
+            '            android:screenOrientation="sensorLandscape"\n'
+            '            android:theme="@style/Theme.AppCompat.NoActionBar" />\n'
+        )
+        src = src.replace("</application>", wrapper_activity + editor_activity + "    </application>", 1)
 
     manifest.write_text(src, encoding="utf-8")
     print("Patched AndroidManifest.xml: label=MGS, icon=@drawable/ic_mgs_launcher, Theme.AppCompat.NoActionBar.")

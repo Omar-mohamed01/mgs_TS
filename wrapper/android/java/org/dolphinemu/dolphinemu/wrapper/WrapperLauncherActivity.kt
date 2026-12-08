@@ -97,6 +97,10 @@ class WrapperLauncherActivity : AppCompatActivity() {
         swDynamicHud.isChecked = config.dynamicHudEnabled
         swDynamicHud.setOnCheckedChangeListener { _, isChecked -> config.dynamicHudEnabled = isChecked }
 
+        findViewById<Button>(R.id.btn_customize_hud).setOnClickListener {
+            startActivity(Intent(this, WrapperHudEditorActivity::class.java))
+        }
+
         val swShowFps = findViewById<Switch>(R.id.sw_show_fps)
         swShowFps.isChecked = config.showFps
         swShowFps.setOnCheckedChangeListener { _, isChecked -> config.showFps = isChecked }
