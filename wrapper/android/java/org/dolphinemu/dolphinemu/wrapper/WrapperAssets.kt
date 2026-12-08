@@ -11,14 +11,17 @@ object WrapperAssets {
     private const val ASSET_RIIVOLUTION_ROOT = "Wrapper/Riivolution"
     private const val EXTERNAL_MARKER = ".external_mod"
 
-    private fun safeUserDir(): String? = try {
-        safeUserDir()
+    private fun safeUserDir(context: Context): String? = try {
+        DirectoryInitialization.getUserDirectory()
+            ?: context.getExternalFilesDir(null)?.absolutePath
+    } catch (_: Throwable) {
+        context.getExternalFilesDir(null)?.absolutePath
     } catch (_: Throwable) {
         null
     }
 
     fun deployRiivolutionIfNeeded(context: Context, enabled: Boolean): String {
-        val userDir = safeUserDir() ?: return "UserDir not ready"
+        val userDir = safeUserDir(context) ?: return "UserDir not ready"
         val riivDir = File(userDir, "Load/Riivolution")
         if (!riivDir.exists()) riivDir.mkdirs()
 
@@ -70,7 +73,7 @@ object WrapperAssets {
     }
 
     fun importModZip(context: Context, uri: Uri): Result<String> = runCatching {
-        val userDir = safeUserDir()
+        val userDir = safeUserDir(context)
             ?: error("Dolphin UserDir is not initialized yet.")
         val riivDir = File(userDir, "Load/Riivolution")
         val patchDirTarget = File(riivDir, "GGSE_AR")
@@ -141,7 +144,7 @@ object WrapperAssets {
     }
 
     fun getModStatusSummary(context: Context): String {
-        val userDir = safeUserDir() ?: return "UserDir not ready"
+        val userDir = safeUserDir(context) ?: return "UserDir not ready"
         val riivDir = File(userDir, "Load/Riivolution")
         val xmlTarget = File(riivDir, "GGSE_AR.xml")
         val patchDirTarget = File(riivDir, "GGSE_AR")
