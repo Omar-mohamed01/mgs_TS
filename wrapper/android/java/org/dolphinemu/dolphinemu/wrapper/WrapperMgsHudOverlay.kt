@@ -11,11 +11,12 @@ import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider
 import org.dolphinemu.dolphinemu.features.input.model.InputOverrider.ControlId
 import org.dolphinemu.dolphinemu.wrapper.WrapperHudLayoutStore.ControlKind
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Renders and handles multi-touch for the 6-mode MGS1 Tactical Vector Mobile-Port HUD,
- * reading positions/sizes/buttons from WrapperHudLayoutStore.
+ * Renders and handles multi-touch for the MGS1 Tactical Vector Mobile-Port HUD,
+ * including 4-way D-Pad in Codec/Menus and Crouch->Stand icon toggling.
  */
 object WrapperMgsHudOverlay {
     private data class LiveButton(
@@ -49,19 +50,32 @@ object WrapperMgsHudOverlay {
         var pointerId = -1
     }
 
+    private data class LiveDpad(
+        val cxRatio: Float,
+        val cyRatio: Float,
+        val sizeH: Float
+    ) {
+        val rect = RectF()
+        var pointerId = -1
+        var activeDir = "" // "", "UP", "DOWN", "LEFT", "RIGHT"
+    }
+
     private val bitmapCache = HashMap<Int, Bitmap>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     private var lHeld = false
     private var rHeld = false
+    private var isCrouched = false
     private var lastMode: WrapperDynamicHudController.HudMode? = null
     private var activeButtons: List<LiveButton> = emptyList()
     private var activeSticks: List<LiveStick> = emptyList()
+    private var activeDpad: LiveDpad? = null
 
     fun invalidateLayout() {
         lastMode = null
         activeButtons = emptyList()
         activeSticks = emptyList()
+        activeDpad = null
     }
 
     private fun bmp(context: Context, resId: Int): Bitmap {
@@ -74,6 +88,7 @@ object WrapperMgsHudOverlay {
         val placements = WrapperHudLayoutStore.getModeLayout(context, mode)
         val btns = mutableListOf<LiveButton>()
         val sticks = mutableListOf<LiveStick>()
+        var dpad: LiveDpad? = null
 
         for (p in placements) {
             val entry = WrapperHudLayoutStore.entryFor(p.kind)
@@ -92,6 +107,7 @@ object WrapperMgsHudOverlay {
                         R.drawable.mgs_c_stick, R.drawable.mgs_c_stick_pressed
                     )
                 )
+                ControlKind.DPAD -> dpad = LiveDpad(p.cxRatio, p.cyRatio, p.sizeH)
                 else -> btns.add(
                     LiveButton(p.kind, p.cxRatio, p.cyRatio, p.sizeH, entry.aspect, entry.defRes, entry.prsRes)
                 )
@@ -99,6 +115,7 @@ object WrapperMgsHudOverlay {
         }
         activeButtons = btns
         activeSticks = sticks
+        activeDpad = dpad
     }
 
     private fun isVisibleNow(kind: ControlKind): Boolean {
@@ -112,7 +129,10 @@ object WrapperMgsHudOverlay {
     fun onDraw(context: Context, canvas: Canvas, width: Int, height: Int) {
         WrapperDynamicHudController.tick(context)
         val mode = WrapperDynamicHudController.currentMode
-        if (mode != lastMode || (activeButtons.isEmpty() && activeSticks.isEmpty())) {
+        if (mode != lastMode || (activeButtons.isEmpty() && activeSticks.isEmpty() && activeDpad == null)) {
+            if (mode == WrapperDynamicHudController.HudMode.CODEC_MENU || mode == WrapperDynamicHudController.HudMode.CUTSCENE) {
+                isCrouched = false
+            }
             lastMode = mode
             rebuildFromStore(context, mode)
         }
@@ -140,6 +160,21 @@ object WrapperMgsHudOverlay {
             canvas.drawBitmap(bmp(context, tRes), null, thumbRect, paint)
         }
 
+        activeDpad?.let { dp ->
+            val sz = dp.sizeH * h
+            val cx = dp.cxRatio * w
+            val cy = dp.cyRatio * h
+            dp.rect.set(cx - sz / 2f, cy - sz / 2f, cx + sz / 2f, cy + sz / 2f)
+            val dRes = when (dp.activeDir) {
+                "UP" -> R.drawable.mgs_dpad_up
+                "DOWN" -> R.drawable.mgs_dpad_down
+                "LEFT" -> R.drawable.mgs_dpad_left
+                "RIGHT" -> R.drawable.mgs_dpad_right
+                else -> R.drawable.mgs_dpad
+            }
+            canvas.drawBitmap(bmp(context, dRes), null, dp.rect, paint)
+        }
+
         for (btn in activeButtons) {
             if (!isVisibleNow(btn.kind)) continue
             val bh = btn.sizeH * h
@@ -147,7 +182,13 @@ object WrapperMgsHudOverlay {
             val bx = btn.cxRatio * w
             val by = btn.cyRatio * h
             btn.rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f)
-            val res = if (btn.pointerId != -1) btn.prsRes else btn.defRes
+
+            val pressed = btn.pointerId != -1
+            val res = if (btn.kind == ControlKind.X_CROUCH && isCrouched) {
+                if (pressed) R.drawable.mgs_x_stand_pressed else R.drawable.mgs_x_stand
+            } else {
+                if (pressed) btn.prsRes else btn.defRes
+            }
             canvas.drawBitmap(bmp(context, res), null, btn.rect, paint)
         }
     }
@@ -173,6 +214,13 @@ object WrapperMgsHudOverlay {
                         return
                     }
                 }
+                activeDpad?.let { dp ->
+                    if (dp.pointerId == -1 && dp.rect.contains(x, y)) {
+                        dp.pointerId = pointerId
+                        updateDpad(controllerIndex, dp, x, y)
+                        return
+                    }
+                }
                 for (stick in activeSticks) {
                     if (stick.pointerId == -1 && hypot(x - stick.cx, y - stick.cy) <= stick.radius * 1.25f) {
                         stick.pointerId = pointerId
@@ -187,10 +235,11 @@ object WrapperMgsHudOverlay {
                     val id = event.getPointerId(i)
                     val mx = event.getX(i)
                     val my = event.getY(i)
+                    activeDpad?.let { dp ->
+                        if (dp.pointerId == id) updateDpad(controllerIndex, dp, mx, my)
+                    }
                     for (stick in activeSticks) {
-                        if (stick.pointerId == id) {
-                            updateStick(controllerIndex, stick, mx, my)
-                        }
+                        if (stick.pointerId == id) updateStick(controllerIndex, stick, mx, my)
                     }
                 }
             }
@@ -200,6 +249,12 @@ object WrapperMgsHudOverlay {
                     if (btn.pointerId == pointerId) {
                         btn.pointerId = -1
                         setButtonState(controllerIndex, btn.kind, false)
+                    }
+                }
+                activeDpad?.let { dp ->
+                    if (dp.pointerId == pointerId) {
+                        dp.pointerId = -1
+                        clearDpad(controllerIndex, dp)
                     }
                 }
                 for (stick in activeSticks) {
@@ -220,6 +275,10 @@ object WrapperMgsHudOverlay {
                         setButtonState(controllerIndex, btn.kind, false)
                     }
                 }
+                activeDpad?.let { dp ->
+                    dp.pointerId = -1
+                    clearDpad(controllerIndex, dp)
+                }
                 for (stick in activeSticks) {
                     stick.pointerId = -1
                     stick.xVal = 0f
@@ -229,6 +288,35 @@ object WrapperMgsHudOverlay {
                 }
             }
         }
+    }
+
+    private fun updateDpad(controllerIndex: Int, dp: LiveDpad, x: Float, y: Float) {
+        val dx = x - dp.rect.centerX()
+        val dy = y - dp.rect.centerY()
+        val dir = if (abs(dx) > abs(dy)) {
+            if (dx < 0) "LEFT" else "RIGHT"
+        } else {
+            if (dy < 0) "UP" else "DOWN"
+        }
+        if (dir != dp.activeDir) {
+            clearDpad(controllerIndex, dp)
+            dp.activeDir = dir
+            val ctrl = when (dir) {
+                "UP" -> ControlId.GCPAD_DPAD_UP
+                "DOWN" -> ControlId.GCPAD_DPAD_DOWN
+                "LEFT" -> ControlId.GCPAD_DPAD_LEFT
+                else -> ControlId.GCPAD_DPAD_RIGHT
+            }
+            InputOverrider.setControlState(controllerIndex, ctrl, 1.0)
+        }
+    }
+
+    private fun clearDpad(controllerIndex: Int, dp: LiveDpad) {
+        dp.activeDir = ""
+        InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_DPAD_UP, 0.0)
+        InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_DPAD_DOWN, 0.0)
+        InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_DPAD_LEFT, 0.0)
+        InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_DPAD_RIGHT, 0.0)
     }
 
     private fun updateStick(controllerIndex: Int, stick: LiveStick, x: Float, y: Float) {
@@ -249,9 +337,13 @@ object WrapperMgsHudOverlay {
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_A_BUTTON, v)
             ControlKind.B_CQC, ControlKind.B_KNOCK, ControlKind.B_BACK ->
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_B_BUTTON, v)
-            ControlKind.X_CROUCH, ControlKind.X_DROP ->
+            ControlKind.X_CROUCH -> {
+                if (down) isCrouched = !isCrouched
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_X_BUTTON, v)
-            ControlKind.Y_ACTION, ControlKind.Y_CLIMB, ControlKind.Y_LOWER ->
+            }
+            ControlKind.X_STAND, ControlKind.X_DROP ->
+                InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_X_BUTTON, v)
+            ControlKind.Y_ACTION, ControlKind.Y_CLIMB, ControlKind.Y_LOWER, ControlKind.Y_SKIP_CALL ->
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_Y_BUTTON, v)
             ControlKind.Z_FPS, ControlKind.Z_EXIT ->
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_Z_BUTTON, v)
