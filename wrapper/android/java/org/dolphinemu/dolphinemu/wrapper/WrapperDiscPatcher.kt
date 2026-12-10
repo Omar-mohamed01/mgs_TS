@@ -5,11 +5,11 @@ import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
 import android.provider.DocumentsContract
-import androidx.documentfile.provider.DocumentFile
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.atomic.AtomicBoolean
 
 object WrapperDiscPatcher {
     private const val GC_ISO_SIZE = 1_459_978_240L
@@ -215,18 +215,13 @@ object WrapperDiscPatcher {
             onStage("Disc ${job.discNumber}: Verifying patched ISO...", 99)
             verifyGameCubeIso(patchedTmp)
 
-            // Finalize into chosen folder (direct File rename, or SAF DocumentFile copy if non-POSIX treeUri)
             val finalLocation: String = if (outputTreeUri != null && resolveTreeUriToFile(outputTreeUri) == null) {
-                val treeDoc = DocumentFile.fromTreeUri(context, outputTreeUri)
-                    ?: error("Cannot access selected output folder.")
-                treeDoc.findFile(targetFileName)?.delete()
-                val outDoc = treeDoc.createFile("application/octet-stream", targetFileName)
-                    ?: error("Cannot create $targetFileName in selected folder.")
+                val outUri = createSafDocument(context, outputTreeUri, targetFileName)
                 onStage("Disc ${job.discNumber}: Saving to output folder...", 99)
-                context.contentResolver.openOutputStream(outDoc.uri)?.use { outStream ->
+                context.contentResolver.openOutputStream(outUri)?.use { outStream ->
                     patchedTmp.inputStream().use { inStream -> inStream.copyTo(outStream) }
                 } ?: error("Failed writing to output folder.")
-                outDoc.uri.toString()
+                outUri.toString()
             } else {
                 val finalIso = File(directOutDir, targetFileName)
                 if (finalIso.exists()) finalIso.delete()
@@ -251,6 +246,39 @@ object WrapperDiscPatcher {
         }
     }
 
+    private fun createSafDocument(context: Context, treeUri: Uri, fileName: String): Uri {
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+
+        runCatching {
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(1) == fileName) {
+                        val existingUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0))
+                        DocumentsContract.deleteDocument(context.contentResolver, existingUri)
+                    }
+                }
+            }
+        }
+
+        return DocumentsContract.createDocument(
+            context.contentResolver,
+            parentDocUri,
+            "application/octet-stream",
+            fileName
+        ) ?: error("Cannot create $fileName in selected folder.")
+    }
+
     private fun <T> withReadableNativePath(context: Context, pathOrUri: String, block: (String) -> T): T {
         if (!pathOrUri.startsWith("content://")) {
             return block(pathOrUri)
@@ -263,9 +291,9 @@ object WrapperDiscPatcher {
     }
 
     private fun runWithProgressPolling(nativeCall: () -> Boolean, onTick: (Int) -> Unit): Boolean {
-        @Volatile var running = true
+        val running = AtomicBoolean(true)
         val poller = Thread {
-            while (running) {
+            while (running.get()) {
                 onTick(NativeLibrary.getDiscPatchProgress().coerceIn(0, 100))
                 try {
                     Thread.sleep(250)
@@ -278,7 +306,7 @@ object WrapperDiscPatcher {
         return try {
             nativeCall()
         } finally {
-            running = false
+            running.set(false)
             poller.interrupt()
         }
     }
