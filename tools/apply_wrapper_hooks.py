@@ -332,8 +332,8 @@ def patch_cmake_xdelta3() -> None:
             1,
         )
         src += (
-            "\nset_source_files_properties(xdelta3/xdelta3.c PROPERTIES COMPILE_DEFINITIONS\n"
-            '  "XD3_USE_LARGEFILE64=1;EXTERNAL_COMPRESSION=0;SECONDARY_DJW=1;SECONDARY_FGK=1;XD3_MAIN=0"\n'
+            "\nset_source_files_properties(WrapperPatcher.cpp xdelta3/xdelta3.c PROPERTIES COMPILE_DEFINITIONS\n"
+            '  "XD3_POSIX=1;XD3_USE_LARGEFILE64=1;EXTERNAL_COMPRESSION=0;SECONDARY_DJW=1;SECONDARY_FGK=1;XD3_MAIN=0;SIZEOF_SIZE_T=8;SIZEOF_UNSIGNED_INT=4;SIZEOF_UNSIGNED_LONG=8;SIZEOF_UNSIGNED_LONG_LONG=8"\n'
             ")\n"
         )
         cmake_file.write_text(src, encoding="utf-8")

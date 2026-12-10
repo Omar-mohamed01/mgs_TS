@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -9,6 +10,37 @@
 #include <vector>
 
 #include "DiscIO/Blob.h"
+
+#ifndef XD3_POSIX
+#define XD3_POSIX 1
+#endif
+#ifndef XD3_USE_LARGEFILE64
+#define XD3_USE_LARGEFILE64 1
+#endif
+#ifndef EXTERNAL_COMPRESSION
+#define EXTERNAL_COMPRESSION 0
+#endif
+#ifndef SECONDARY_DJW
+#define SECONDARY_DJW 1
+#endif
+#ifndef SECONDARY_FGK
+#define SECONDARY_FGK 1
+#endif
+#ifndef XD3_MAIN
+#define XD3_MAIN 0
+#endif
+#ifndef SIZEOF_SIZE_T
+#define SIZEOF_SIZE_T __SIZEOF_SIZE_T__
+#endif
+#ifndef SIZEOF_UNSIGNED_INT
+#define SIZEOF_UNSIGNED_INT 4
+#endif
+#ifndef SIZEOF_UNSIGNED_LONG
+#define SIZEOF_UNSIGNED_LONG __SIZEOF_LONG__
+#endif
+#ifndef SIZEOF_UNSIGNED_LONG_LONG
+#define SIZEOF_UNSIGNED_LONG_LONG 8
+#endif
 
 extern "C" {
 #include "xdelta3/xdelta3.h"
