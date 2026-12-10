@@ -356,7 +356,7 @@ def patch_cmake_xdelta3() -> None:
         )
         if lzma_target and "target_link_libraries" in src:
             src = re.sub(
-                r"(target_link_libraries\s*\(\s*main\b)",
+                r"(target_link_libraries\s*\(\s*main(?:\s+(?:PRIVATE|PUBLIC|INTERFACE))?\b)",
                 rf"\1\n  {lzma_target}",
                 src,
                 count=1,
