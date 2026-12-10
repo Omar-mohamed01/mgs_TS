@@ -26,6 +26,9 @@
 #ifndef SECONDARY_FGK
 #define SECONDARY_FGK 1
 #endif
+#ifndef SECONDARY_LZMA
+#define SECONDARY_LZMA 1
+#endif
 #ifndef XD3_MAIN
 #define XD3_MAIN 0
 #endif

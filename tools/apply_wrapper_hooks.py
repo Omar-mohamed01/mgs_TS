@@ -325,19 +325,44 @@ def patch_cmake_xdelta3() -> None:
         print("CMakeLists.txt already contains WrapperPatcher.cpp.")
         return
 
+    lzma_h = next((DOLPHIN / "Externals").rglob("lzma.h"), None)
+    lzma_inc = lzma_h.parent.as_posix() if lzma_h else ""
+    lzma_target = None
+    for cm in (DOLPHIN / "Externals").rglob("CMakeLists.txt"):
+        cm_txt = cm.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"add_library\(\s*(lzma\w*|liblzma)\b", cm_txt)
+        if m:
+            lzma_target = m.group(1)
+            break
+
     if "MainAndroid.cpp" in src:
         src = src.replace(
             "MainAndroid.cpp",
             "MainAndroid.cpp\n  WrapperPatcher.cpp\n  xdelta3/xdelta3.c",
             1,
         )
+        defs = (
+            "XD3_POSIX=1;XD3_USE_LARGEFILE64=1;EXTERNAL_COMPRESSION=0;"
+            "SECONDARY_DJW=1;SECONDARY_FGK=1;XD3_MAIN=0;"
+            "SIZEOF_SIZE_T=8;SIZEOF_UNSIGNED_INT=4;SIZEOF_UNSIGNED_LONG=8;SIZEOF_UNSIGNED_LONG_LONG=8"
+        )
+        if lzma_inc:
+            defs += ";SECONDARY_LZMA=1"
+            src += f'\ninclude_directories("{lzma_inc}")\n'
         src += (
             "\nset_source_files_properties(WrapperPatcher.cpp xdelta3/xdelta3.c PROPERTIES COMPILE_DEFINITIONS\n"
-            '  "XD3_POSIX=1;XD3_USE_LARGEFILE64=1;EXTERNAL_COMPRESSION=0;SECONDARY_DJW=1;SECONDARY_FGK=1;XD3_MAIN=0;SIZEOF_SIZE_T=8;SIZEOF_UNSIGNED_INT=4;SIZEOF_UNSIGNED_LONG=8;SIZEOF_UNSIGNED_LONG_LONG=8"\n'
+            f'  "{defs}"\n'
             ")\n"
         )
+        if lzma_target and "target_link_libraries" in src:
+            src = re.sub(
+                r"(target_link_libraries\s*\(\s*main\b)",
+                rf"\1\n  {lzma_target}",
+                src,
+                count=1,
+            )
         cmake_file.write_text(src, encoding="utf-8")
-        print("Patched Source/Android/jni/CMakeLists.txt with WrapperPatcher.cpp + xdelta3/xdelta3.c.")
+        print(f"Patched CMakeLists.txt with WrapperPatcher.cpp + xdelta3/xdelta3.c (lzma_inc={lzma_inc}, target={lzma_target}).")
 
 
 def patch_input_overlay_dynamic_hud() -> None:
