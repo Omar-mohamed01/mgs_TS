@@ -3,6 +3,8 @@ package org.dolphinemu.dolphinemu.wrapper
 import android.content.Context
 import android.net.Uri
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
@@ -16,19 +18,23 @@ object WrapperAssets {
             ?: context.getExternalFilesDir(null)?.absolutePath
     } catch (_: Throwable) {
         context.getExternalFilesDir(null)?.absolutePath
-    } catch (_: Throwable) {
-        null
     }
 
     fun deployRiivolutionIfNeeded(context: Context, enabled: Boolean): String {
         val userDir = safeUserDir(context) ?: return "UserDir not ready"
         val riivDir = File(userDir, "Load/Riivolution")
-        if (!riivDir.exists()) riivDir.mkdirs()
+        val xmlDir = File(riivDir, "riivolution").apply { mkdirs() }
 
-        val xmlTarget = File(riivDir, "GGSE_AR.xml")
-        val xmlDisabled = File(riivDir, "GGSE_AR.xml.disabled")
+        val legacyXml = File(riivDir, "GGSE_AR.xml")
+        val xmlTarget = File(xmlDir, "GGSE_AR.xml")
+        val xmlDisabled = File(xmlDir, "GGSE_AR.xml.disabled")
         val patchDirTarget = File(riivDir, "GGSE_AR")
         val externalMarker = File(patchDirTarget, EXTERNAL_MARKER)
+
+        if (legacyXml.exists()) {
+            if (!xmlTarget.exists()) legacyXml.copyTo(xmlTarget, overwrite = true)
+            legacyXml.delete()
+        }
 
         val sysGcDir = File(context.filesDir, "Sys/GC")
         val sysFont = File(sysGcDir, "font_japanese.bin")
@@ -55,6 +61,10 @@ object WrapperAssets {
 
         if (!externalMarker.exists() && !xmlTarget.exists()) {
             copyAssetTree(context, ASSET_RIIVOLUTION_ROOT, riivDir)
+            if (legacyXml.exists()) {
+                legacyXml.copyTo(xmlTarget, overwrite = true)
+                legacyXml.delete()
+            }
         }
 
         val modFont = File(patchDirTarget, "font_japanese.bin")
@@ -72,13 +82,54 @@ object WrapperAssets {
         return "$mode ready ($patchCount files, $fontLabel)"
     }
 
+    fun buildLaunchTarget(context: Context, discPath: String, enabled: Boolean): String {
+        if (!enabled) return discPath
+        val userDir = safeUserDir(context) ?: return discPath
+        val riivDir = File(userDir, "Load/Riivolution")
+        val xmlTarget = File(riivDir, "riivolution/GGSE_AR.xml")
+        if (!xmlTarget.exists()) return discPath
+
+        val options = JSONArray()
+            .put(JSONObject().apply {
+                put("section-name", "Arabic Localization (التعريب)")
+                put("option-name", "Dialogue & Subtitles (النصوص والترجمة)")
+                put("choice", 1)
+            })
+            .put(JSONObject().apply {
+                put("section-name", "Arabic Localization (التعريب)")
+                put("option-name", "Arabic Font & Menu Textures (الخط والقوائم)")
+                put("choice", 1)
+            })
+
+        val patchObj = JSONObject().apply {
+            put("xml", xmlTarget.absolutePath)
+            put("root", riivDir.absolutePath)
+            put("options", options)
+        }
+
+        val rootJson = JSONObject().apply {
+            put("type", "dolphin-game-mod-descriptor")
+            put("version", 1)
+            put("base-file", discPath)
+            put("display-name", "MGS: The Twin Snakes (Arabic)")
+            put("riivolution", JSONObject().apply {
+                put("patches", JSONArray().put(patchObj))
+            })
+        }
+
+        val descriptor = File(riivDir, "GGSE_AR_launch.json")
+        descriptor.writeText(rootJson.toString(2))
+        return descriptor.absolutePath
+    }
+
     fun importModZip(context: Context, uri: Uri): Result<String> = runCatching {
         val userDir = safeUserDir(context)
             ?: error("Dolphin UserDir is not initialized yet.")
         val riivDir = File(userDir, "Load/Riivolution")
+        val xmlDir = File(riivDir, "riivolution").apply { mkdirs() }
         val patchDirTarget = File(riivDir, "GGSE_AR")
-        val xmlTarget = File(riivDir, "GGSE_AR.xml")
-        val xmlDisabled = File(riivDir, "GGSE_AR.xml.disabled")
+        val xmlTarget = File(xmlDir, "GGSE_AR.xml")
+        val xmlDisabled = File(xmlDir, "GGSE_AR.xml.disabled")
 
         val tempDir = File(context.cacheDir, "mod_import_tmp").apply {
             deleteRecursively()
@@ -128,8 +179,7 @@ object WrapperAssets {
             foundPatchDir.copyRecursively(patchDirTarget, overwrite = true)
         } else {
             tempDir.walkTopDown().filter { it.isFile && it.name.endsWith(".bin", ignoreCase = true) }.forEach { f ->
-                val dest = File(patchDirTarget, f.name)
-                f.copyTo(dest, overwrite = true)
+                f.copyTo(File(patchDirTarget, f.name), overwrite = true)
             }
         }
         if (foundFont != null) {
@@ -146,13 +196,13 @@ object WrapperAssets {
     fun getModStatusSummary(context: Context): String {
         val userDir = safeUserDir(context) ?: return "UserDir not ready"
         val riivDir = File(userDir, "Load/Riivolution")
-        val xmlTarget = File(riivDir, "GGSE_AR.xml")
+        val xmlTarget = File(riivDir, "riivolution/GGSE_AR.xml")
         val patchDirTarget = File(riivDir, "GGSE_AR")
         val externalMarker = File(patchDirTarget, EXTERNAL_MARKER)
         val hasFont = File(patchDirTarget, "font_japanese.bin").exists()
         val count = patchDirTarget.listFiles()?.count { it.isFile && !it.name.startsWith(".") } ?: 0
         return when {
-            externalMarker.exists() -> "External Mod loaded ($count files, font=${if (hasFont) "YES" else "NO"})"
+            externalMarker.exists() -> "External Mod loaded ($count files, xml=${if (xmlTarget.exists()) "YES" else "NO"}, font=${if (hasFont) "YES" else "NO"})"
             xmlTarget.exists() -> "Bundled Mod active ($count files, font=${if (hasFont) "YES" else "NO"})"
             else -> "No mod deployed yet (will auto-deploy on Play)"
         }

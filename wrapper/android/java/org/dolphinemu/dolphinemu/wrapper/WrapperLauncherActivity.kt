@@ -174,7 +174,8 @@ class WrapperLauncherActivity : AppCompatActivity() {
             WrapperIniWriter.applySettings(config)
             val status = WrapperAssets.deployRiivolutionIfNeeded(this, config.arabicEnabled)
             txtRiivolutionStatus.text = status
-            WrapperLaunchHelper.launchGame(this, config.disc1Path)
+            val launchPath = WrapperAssets.buildLaunchTarget(this, config.disc1Path, config.arabicEnabled)
+            WrapperLaunchHelper.launchGame(this, launchPath)
         }
 
         autoDetectDiscs()
