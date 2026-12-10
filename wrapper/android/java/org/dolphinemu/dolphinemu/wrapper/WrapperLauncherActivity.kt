@@ -1,6 +1,9 @@
 package org.dolphinemu.dolphinemu.wrapper
 
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -381,7 +384,8 @@ class WrapperLauncherActivity : AppCompatActivity() {
                     }
                 )
                 val path = res.getOrElse {
-                    errorMsg = it.message ?: "Unknown error on Disc ${job.discNumber}"
+                    errorMsg = it.stackTraceToString().take(1500)
+                    it.message?.let { m -> errorMsg = "$m\n\n---\n${it.stackTraceToString().take(800)}" }
                     break
                 }
                 if (job.discNumber == 1) config.disc1Path = path else config.disc2Path = path
@@ -392,9 +396,24 @@ class WrapperLauncherActivity : AppCompatActivity() {
                 refreshDiscStatus()
                 refreshXdeltaSummary()
                 if (errorMsg == null) {
-                    Toast.makeText(this, "Mod applied! Disc 1 & Disc 2 ready with Auto Disc Change.", Toast.LENGTH_LONG).show()
+                    AlertDialog.Builder(this)
+                        .setTitle("Success")
+                        .setMessage("Mod applied! Disc 1 & Disc 2 are ready with Auto Disc Change enabled.")
+                        .setPositiveButton("OK", null)
+                        .show()
                 } else {
-                    Toast.makeText(this, "Failed: $errorMsg", Toast.LENGTH_LONG).show()
+                    val fullErr = errorMsg!!
+                    runCatching { File("/sdcard/Download/mgs_patch_error.txt").writeText(fullErr) }
+                    AlertDialog.Builder(this)
+                        .setTitle("Patch Failed")
+                        .setMessage(fullErr)
+                        .setPositiveButton("Copy Error") { _, _ ->
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("MGS Patch Error", fullErr))
+                            Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("Close", null)
+                        .show()
                 }
             }
         }
