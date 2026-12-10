@@ -1,5 +1,6 @@
 package org.dolphinemu.dolphinemu.wrapper
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -8,17 +9,22 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.ui.main.MainActivity
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.PermissionsHandler
 import java.io.File
+import kotlin.concurrent.thread
 
 class WrapperLauncherActivity : AppCompatActivity() {
     private lateinit var config: WrapperConfig
@@ -29,21 +35,65 @@ class WrapperLauncherActivity : AppCompatActivity() {
     private lateinit var txtRiivolutionStatus: TextView
     private lateinit var swDynamicHud: Switch
 
+    private var disc1XdeltaUri: Uri? = null
+    private var disc2XdeltaUri: Uri? = null
+    private var outputFolderUri: Uri? = null
+    private lateinit var txtXdeltaStatus: TextView
+
+    private fun takeReadWritePermission(uri: Uri) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        try {
+            contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: SecurityException) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {}
+        }
+    }
+
     private val pickDisc1Launcher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                takeReadWritePermission(uri)
                 config.disc1Path = uri.toString()
                 refreshDiscStatus()
+                refreshXdeltaSummary()
             }
         }
 
     private val pickDisc2Launcher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                takeReadWritePermission(uri)
                 config.disc2Path = uri.toString()
                 refreshDiscStatus()
+                refreshXdeltaSummary()
+            }
+        }
+
+    private val pickDisc1XdeltaLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                disc1XdeltaUri = uri
+                refreshXdeltaSummary()
+            }
+        }
+
+    private val pickDisc2XdeltaLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                disc2XdeltaUri = uri
+                refreshXdeltaSummary()
+            }
+        }
+
+    private val pickOutputFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            if (uri != null) {
+                takeReadWritePermission(uri)
+                outputFolderUri = uri
+                WrapperDiscPatcher.saveOutputFolder(this, uri)
+                refreshXdeltaSummary()
             }
         }
 
@@ -71,7 +121,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
                 val result = WrapperAssets.importModZip(this, uri)
                 val msg = result.getOrElse { it.message ?: "Mod import failed." }
                 txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this)
-        txtRiivolutionStatus.postDelayed({ txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this) }, 1000)
+                txtRiivolutionStatus.postDelayed({ txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this) }, 1000)
                 txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             }
@@ -85,6 +135,7 @@ class WrapperLauncherActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_wrapper_launcher)
         config = WrapperConfig(this)
+        outputFolderUri = WrapperDiscPatcher.getSavedOutputTreeUri(this)
 
         if (!PermissionsHandler.hasWriteAccess(this)) {
             PermissionsHandler.requestWritePermission(this)
@@ -130,16 +181,8 @@ class WrapperLauncherActivity : AppCompatActivity() {
             txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
         }
 
-        val locBody = findViewById<ViewGroup>(R.id.body_localization)
-        val btnImportMod = Button(this).apply {
-            text = "Import External Mod (.zip)"
-            setOnClickListener {
-                importModLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-            }
-        }
-        locBody.addView(btnImportMod)
+        setupLocalizationModButtons()
         txtRiivolutionStatus.text = WrapperAssets.getModStatusSummary(this)
-
 
         findViewById<Button>(R.id.btn_gpu_driver).setOnClickListener {
             WrapperGpuDriverHelper.openGpuDriverSettings(this)
@@ -172,16 +215,193 @@ class WrapperLauncherActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             WrapperIniWriter.applySettings(config)
+            WrapperDiscPatcher.ensureAutoDiscChangeConfig(this)
             val status = WrapperAssets.deployRiivolutionIfNeeded(this, config.arabicEnabled)
             txtRiivolutionStatus.text = status
-            val launchPath = WrapperAssets.buildLaunchTarget(this, config.disc1Path, config.arabicEnabled)
+            val useRiivolution = config.arabicEnabled && !isPatchedArIso(config.disc1Path)
+            val launchPath = WrapperAssets.buildLaunchTarget(this, config.disc1Path, useRiivolution)
             WrapperLaunchHelper.launchGame(this, launchPath)
         }
 
         autoDetectDiscs()
         refreshDiscStatus()
+        refreshXdeltaSummary()
         txtDiagInfo.text = WrapperAssets.getFontDiagnostics(this)
     }
+
+    private fun setupLocalizationModButtons() {
+        val locBody = findViewById<ViewGroup>(R.id.body_localization)
+
+        val btnImportMod = Button(this).apply {
+            text = "Import External Mod (.zip)"
+            setOnClickListener {
+                importModLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            }
+        }
+        locBody.addView(btnImportMod)
+
+        txtXdeltaStatus = TextView(this).apply {
+            setPadding(0, 16, 0, 8)
+            textSize = 12f
+        }
+        locBody.addView(txtXdeltaStatus)
+
+        val btnPickPatch1 = Button(this).apply {
+            text = "1. Select Disc1arabic.xdelta"
+            setOnClickListener { pickDisc1XdeltaLauncher.launch(arrayOf("*/*")) }
+        }
+        locBody.addView(btnPickPatch1)
+
+        val btnPickPatch2 = Button(this).apply {
+            text = "2. Select Disc2arabic.xdelta"
+            setOnClickListener { pickDisc2XdeltaLauncher.launch(arrayOf("*/*")) }
+        }
+        locBody.addView(btnPickPatch2)
+
+        val btnPickGame1 = Button(this).apply {
+            text = "3a. Select Game Disc 1 (.rvz / .iso)"
+            setOnClickListener { pickDisc1Launcher.launch(arrayOf("*/*")) }
+        }
+        locBody.addView(btnPickGame1)
+
+        val btnPickGame2 = Button(this).apply {
+            text = "3b. Select Game Disc 2 (.rvz / .iso)"
+            setOnClickListener { pickDisc2Launcher.launch(arrayOf("*/*")) }
+        }
+        locBody.addView(btnPickGame2)
+
+        val btnPickOutFolder = Button(this).apply {
+            text = "4. Select Output Folder"
+            setOnClickListener { pickOutputFolderLauncher.launch(outputFolderUri) }
+        }
+        locBody.addView(btnPickOutFolder)
+
+        val btnApplyMod = Button(this).apply {
+            text = "Apply Mod (Disc 1 & Disc 2)"
+            setOnClickListener { startBatchXdeltaFlow() }
+        }
+        locBody.addView(btnApplyMod)
+    }
+
+    private fun refreshXdeltaSummary() {
+        if (!::txtXdeltaStatus.isInitialized) return
+        val p1 = disc1XdeltaUri?.let { cleanDisplayName(it.toString()) } ?: "Not selected"
+        val p2 = disc2XdeltaUri?.let { cleanDisplayName(it.toString()) } ?: "Not selected"
+        val g1 = if (config.disc1Path.isEmpty()) "Not selected" else cleanDisplayName(config.disc1Path)
+        val g2 = if (config.disc2Path.isEmpty()) "Not selected" else cleanDisplayName(config.disc2Path)
+        val outDir = WrapperDiscPatcher.getOutputFolderDisplayName(this)
+        txtXdeltaStatus.text =
+            "xdelta Patcher:\n" +
+            "• Patch 1: $p1\n" +
+            "• Patch 2: $p2\n" +
+            "• Game Disc 1: $g1\n" +
+            "• Game Disc 2: $g2\n" +
+            "• Output Folder: $outDir"
+    }
+
+    private fun startBatchXdeltaFlow() {
+        val jobs = mutableListOf<WrapperDiscPatcher.PatchJob>()
+        if (disc1XdeltaUri != null) {
+            if (config.disc1Path.isEmpty()) {
+                Toast.makeText(this, "Select Game Disc 1 (.rvz / .iso) first.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            jobs.add(WrapperDiscPatcher.PatchJob(1, config.disc1Path, disc1XdeltaUri!!))
+        }
+        if (disc2XdeltaUri != null) {
+            if (config.disc2Path.isEmpty()) {
+                Toast.makeText(this, "Select Game Disc 2 (.rvz / .iso) first.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            jobs.add(WrapperDiscPatcher.PatchJob(2, config.disc2Path, disc2XdeltaUri!!))
+        }
+        if (jobs.isEmpty()) {
+            Toast.makeText(this, "Select Disc1arabic.xdelta and/or Disc2arabic.xdelta first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val chkDeleteOrig = CheckBox(this).apply {
+            text = "Delete original RVZ/ISO files after each disc succeeds"
+            isChecked = true
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Apply Mod (${jobs.size} Disc${if (jobs.size > 1) "s" else ""})")
+            .setMessage(
+                "Output folder:\n${WrapperDiscPatcher.getOutputFolderDisplayName(this)}\n\n" +
+                "Each disc will be converted (if RVZ), patched, verified, and auto-assigned with Auto Disc Change enabled."
+            )
+            .setView(chkDeleteOrig)
+            .setPositiveButton("Apply Mod") { _, _ ->
+                executeBatchXdelta(jobs, chkDeleteOrig.isChecked)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun executeBatchXdelta(jobs: List<WrapperDiscPatcher.PatchJob>, deleteOriginal: Boolean) {
+        val statusText = TextView(this).apply {
+            text = "Starting..."
+            setPadding(48, 32, 48, 16)
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            setPadding(48, 8, 48, 24)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(statusText)
+            addView(progressBar)
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Applying Arabic Mod")
+            .setView(container)
+            .setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ ->
+                NativeLibrary.cancelDiscPatch()
+                statusText.text = "Cancelling & cleaning up..."
+            }
+            .show()
+
+        thread {
+            var errorMsg: String? = null
+            for ((idx, job) in jobs.withIndex()) {
+                val res = WrapperDiscPatcher.patchDiscTransactional(
+                    context = this,
+                    job = job,
+                    outputTreeUri = outputFolderUri,
+                    deleteOriginalOnSuccess = deleteOriginal,
+                    onStage = { msg, pct ->
+                        runOnUiThread {
+                            statusText.text = "[${idx + 1}/${jobs.size}] $msg"
+                            progressBar.progress = pct
+                        }
+                    }
+                )
+                val path = res.getOrElse {
+                    errorMsg = it.message ?: "Unknown error on Disc ${job.discNumber}"
+                    break
+                }
+                if (job.discNumber == 1) config.disc1Path = path else config.disc2Path = path
+            }
+
+            runOnUiThread {
+                dialog.dismiss()
+                refreshDiscStatus()
+                refreshXdeltaSummary()
+                if (errorMsg == null) {
+                    Toast.makeText(this, "Mod applied! Disc 1 & Disc 2 ready with Auto Disc Change.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Failed: $errorMsg", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun isPatchedArIso(pathOrUri: String): Boolean =
+        Uri.decode(pathOrUri).lowercase().endsWith("_ar.iso")
 
     override fun onResume() {
         super.onResume()
@@ -250,18 +470,27 @@ class WrapperLauncherActivity : AppCompatActivity() {
     }
 
     private fun autoDetectDiscs() {
-        val mgsDir = File("/sdcard/Mgs")
-        val list = mgsDir.listFiles()?.filter {
-            val n = it.name.lowercase()
-            n.endsWith(".rvz") || n.endsWith(".iso")
-        } ?: return
+        val searchDirs = listOfNotNull(
+            WrapperDiscPatcher.getSavedOutputDir(this),
+            WrapperDiscPatcher.getDefaultGamesDir(this),
+            File("/sdcard/Mgs")
+        )
+        val candidates = searchDirs.flatMap { it.listFiles()?.toList().orEmpty() }
+            .filter {
+                val n = it.name.lowercase()
+                n.endsWith(".rvz") || n.endsWith(".iso")
+            }
+        if (candidates.isEmpty()) return
 
         if (config.disc1Path.isEmpty()) {
-            val d1 = list.firstOrNull { it.name.lowercase().contains("disc 1") } ?: list.firstOrNull()
+            val d1 = candidates.firstOrNull { isPatchedArIso(it.name) && it.name.lowercase().contains("disc1") }
+                ?: candidates.firstOrNull { it.name.lowercase().contains("disc1") || it.name.lowercase().contains("disc 1") }
+                ?: candidates.firstOrNull()
             if (d1 != null) config.disc1Path = d1.absolutePath
         }
         if (config.disc2Path.isEmpty()) {
-            val d2 = list.firstOrNull { it.name.lowercase().contains("disc 2") }
+            val d2 = candidates.firstOrNull { isPatchedArIso(it.name) && it.name.lowercase().contains("disc2") }
+                ?: candidates.firstOrNull { it.name.lowercase().contains("disc2") || it.name.lowercase().contains("disc 2") }
             if (d2 != null) config.disc2Path = d2.absolutePath
         }
     }

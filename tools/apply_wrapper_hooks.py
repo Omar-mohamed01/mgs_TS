@@ -19,6 +19,10 @@ def stage_wrapper_files() -> None:
     if wrapper_res.exists():
         shutil.copytree(wrapper_res, ANDROID_MAIN / "res", dirs_exist_ok=True)
 
+    wrapper_jni = ROOT / "wrapper/android/jni"
+    if wrapper_jni.exists():
+        shutil.copytree(wrapper_jni, DOLPHIN / "Source/Android/jni", dirs_exist_ok=True)
+
     riiv_dest = ANDROID_MAIN / "assets/Wrapper/Riivolution"
     riiv_dest.mkdir(parents=True, exist_ok=True)
     xml_src = ROOT / "localization/ggse01/GGSE_AR.xml"
@@ -191,6 +195,25 @@ def patch_native_memory_reader() -> None:
                 native_kt.write_text(n_src, encoding="utf-8")
                 print("Patched NativeLibrary.kt with readGameMemoryU8/U16/U32 + dumpGameMemory.")
 
+        if "applyXdeltaPatch" not in n_src:
+            idx = n_src.rfind("}")
+            if idx != -1:
+                patch_decls = (
+                    "\n    @JvmStatic\n"
+                    "    external fun convertRvzToIso(srcPath: String, outPath: String): Boolean\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun applyXdeltaPatch(srcIsoPath: String, patchPath: String, outIsoPath: String): Boolean\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun cancelDiscPatch()\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun getDiscPatchProgress(): Int\n\n"
+                    "    @JvmStatic\n"
+                    "    external fun getDiscPatchError(): String\n"
+                )
+                n_src = n_src[:idx] + patch_decls + n_src[idx:]
+                native_kt.write_text(n_src, encoding="utf-8")
+                print("Patched NativeLibrary.kt with xdelta + RVZ converter JNI methods.")
+
     if main_cpp.exists():
         c_src = main_cpp.read_text(encoding="utf-8")
         if "NativeLibrary_readGameMemoryU8" not in c_src:
@@ -289,6 +312,32 @@ JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_dumpGame
                 c_src = c_src[:end_brace] + jni_funcs + c_src[end_brace:]
                 main_cpp.write_text(c_src, encoding="utf-8")
                 print(f"Patched MainAndroid.cpp with JNI memory readers + dumpGameMemory (CPUThreadGuard={use_guard}).")
+
+
+def patch_cmake_xdelta3() -> None:
+    cmake_file = DOLPHIN / "Source/Android/jni/CMakeLists.txt"
+    if not cmake_file.exists():
+        print("Source/Android/jni/CMakeLists.txt not found; skipping xdelta3 CMake hook.")
+        return
+
+    src = cmake_file.read_text(encoding="utf-8")
+    if "WrapperPatcher.cpp" in src:
+        print("CMakeLists.txt already contains WrapperPatcher.cpp.")
+        return
+
+    if "MainAndroid.cpp" in src:
+        src = src.replace(
+            "MainAndroid.cpp",
+            "MainAndroid.cpp\n  WrapperPatcher.cpp\n  xdelta3/xdelta3.c",
+            1,
+        )
+        src += (
+            "\nset_source_files_properties(xdelta3/xdelta3.c PROPERTIES COMPILE_DEFINITIONS\n"
+            '  "XD3_USE_LARGEFILE64=1;EXTERNAL_COMPRESSION=0;SECONDARY_DJW=1;SECONDARY_FGK=1;XD3_MAIN=0"\n'
+            ")\n"
+        )
+        cmake_file.write_text(src, encoding="utf-8")
+        print("Patched Source/Android/jni/CMakeLists.txt with WrapperPatcher.cpp + xdelta3/xdelta3.c.")
 
 
 def patch_input_overlay_dynamic_hud() -> None:
@@ -434,6 +483,7 @@ def main() -> None:
     generate_gpu_driver_helper()
     patch_emulation_hud_toggle()
     patch_native_memory_reader()
+    patch_cmake_xdelta3()
     patch_input_overlay_dynamic_hud()
     patch_manifest()
     patch_exi_ipl_log()
