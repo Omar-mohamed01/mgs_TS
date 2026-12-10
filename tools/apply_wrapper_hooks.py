@@ -400,52 +400,32 @@ def patch_exi_ipl_log() -> None:
     if "MGS_TS_FONT_DIAG" in src:
         return
     if "#include <fstream>" not in src:
-        src = "#include <fstream>
-" + src
+        src = "#include <fstream>\n" + src
     target = 'LoadFileToIPL(File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + "font_japanese.bin"'
     if target in src:
         idx = src.find(";", src.find(target)) + 1
-        diag = (
-            '
+        diag = """
   {
-'
-            '    const std::string mod_font = File::GetUserPath(D_RIIVOLUTION_IDX) + "GGSE_AR" + DIR_SEP + "font_japanese.bin";
-'
-            '    const bool mod_exists = File::Exists(mod_font);
-'
-            '    if (mod_exists)
-'
-            '      LoadFileToIPL(mod_font, 0x1aff00);
-'
-            '    std::ofstream diag_out(File::GetUserPath(D_LOGS_IDX) + "mgs_font_diag.txt", std::ios::trunc);
-'
-            '    if (diag_out)
-'
-            '    {
-'
-            '      diag_out << "sys=" << (File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + "font_japanese.bin") << "\n"
-'
-            '               << "mod=" << mod_font << " exists=" << mod_exists << "\n"
-'
-            '               << "first8=" << std::hex
-'
-            '               << static_cast<int>(m_ipl[0x1aff00]) << " " << static_cast<int>(m_ipl[0x1aff01]) << " "
-'
-            '               << static_cast<int>(m_ipl[0x1aff02]) << " " << static_cast<int>(m_ipl[0x1aff03]) << " "
-'
-            '               << static_cast<int>(m_ipl[0x1aff04]) << " " << static_cast<int>(m_ipl[0x1aff05]) << " "
-'
-            '               << static_cast<int>(m_ipl[0x1aff06]) << " " << static_cast<int>(m_ipl[0x1aff07]) << "\n";
-'
-            '    }
-'
-            '  }
-'
-        )
+    const std::string mod_font = File::GetUserPath(D_RIIVOLUTION_IDX) + "GGSE_AR" + DIR_SEP + "font_japanese.bin";
+    const bool mod_exists = File::Exists(mod_font);
+    if (mod_exists)
+      LoadFileToIPL(mod_font, 0x1aff00);
+    std::ofstream diag_out(File::GetUserPath(D_LOGS_IDX) + "mgs_font_diag.txt", std::ios::trunc);
+    if (diag_out)
+    {
+      diag_out << "sys=" << (File::GetSysDirectory() + GC_SYS_DIR + DIR_SEP + "font_japanese.bin") << "\\n"
+               << "mod=" << mod_font << " exists=" << mod_exists << "\\n"
+               << "first8=" << std::hex
+               << static_cast<int>(m_ipl[0x1aff00]) << " " << static_cast<int>(m_ipl[0x1aff01]) << " "
+               << static_cast<int>(m_ipl[0x1aff02]) << " " << static_cast<int>(m_ipl[0x1aff03]) << " "
+               << static_cast<int>(m_ipl[0x1aff04]) << " " << static_cast<int>(m_ipl[0x1aff05]) << " "
+               << static_cast<int>(m_ipl[0x1aff06]) << " " << static_cast<int>(m_ipl[0x1aff07]) << "\\n";
+    }
+  }
+"""
         src = src[:idx] + diag + src[idx:]
         ipl_cpp.write_text(src, encoding="utf-8")
         print("Injected MGS_TS_FONT_DIAG + mod_font loader into EXI_DeviceIPL.cpp.")
-
 
 
 def main() -> None:
