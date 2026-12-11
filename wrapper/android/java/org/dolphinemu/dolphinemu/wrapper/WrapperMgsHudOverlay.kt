@@ -86,6 +86,10 @@ object WrapperMgsHudOverlay {
     }
 
     private fun rebuildFromStore(context: Context, mode: WrapperDynamicHudController.HudMode) {
+        val prevButtons = activeButtons.filter { it.pointerId != -1 }
+        val prevSticks = activeSticks.filter { it.pointerId != -1 }
+        val prevDpad = activeDpad
+
         val placements = WrapperHudLayoutStore.getModeLayout(context, mode)
         val btns = mutableListOf<LiveButton>()
         val sticks = mutableListOf<LiveStick>()
@@ -114,6 +118,38 @@ object WrapperMgsHudOverlay {
                 )
             }
         }
+
+        // Preserve held pointerIds across mode switches; release any orphaned controls so nothing sticks
+        for (oldBtn in prevButtons) {
+            val matched = btns.firstOrNull { it.kind == oldBtn.kind && it.pointerId == -1 }
+            if (matched != null) {
+                matched.pointerId = oldBtn.pointerId
+            } else {
+                setButtonState(0, oldBtn.kind, false)
+            }
+        }
+
+        for (oldStick in prevSticks) {
+            val matched = sticks.firstOrNull { it.kind == oldStick.kind && it.pointerId == -1 }
+            if (matched != null) {
+                matched.pointerId = oldStick.pointerId
+                matched.xVal = oldStick.xVal
+                matched.yVal = oldStick.yVal
+            } else {
+                InputOverrider.setControlState(0, oldStick.xControl, 0.0)
+                InputOverrider.setControlState(0, oldStick.yControl, 0.0)
+            }
+        }
+
+        if (prevDpad != null && prevDpad.pointerId != -1) {
+            if (dpad != null) {
+                dpad.pointerId = prevDpad.pointerId
+                dpad.activeDir = prevDpad.activeDir
+            } else {
+                clearDpad(0, prevDpad)
+            }
+        }
+
         activeButtons = btns
         activeSticks = sticks
         activeDpad = dpad
@@ -367,12 +403,18 @@ object WrapperMgsHudOverlay {
                 lHeld = down
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_L_DIGITAL, v)
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_L_ANALOG, v)
+                if (!down) {
+                    releaseWheelButtons(controllerIndex, ControlKind.ITEM_UP, ControlKind.ITEM_DOWN)
+                }
             }
 
             ControlKind.R_WEP, ControlKind.R_PEEK, ControlKind.R_ZOOM -> {
                 rHeld = down
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_R_DIGITAL, v)
                 InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_R_ANALOG, v)
+                if (!down) {
+                    releaseWheelButtons(controllerIndex, ControlKind.WEP_UP, ControlKind.WEP_DOWN)
+                }
             }
 
             ControlKind.CODEC -> {
@@ -414,5 +456,15 @@ object WrapperMgsHudOverlay {
 
             else -> {}
         }
+    }
+
+    private fun releaseWheelButtons(controllerIndex: Int, upKind: ControlKind, downKind: ControlKind) {
+        for (btn in activeButtons) {
+            if (btn.kind == upKind || btn.kind == downKind) {
+                btn.pointerId = -1
+            }
+        }
+        InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_DPAD_UP, 0.0)
+        InputOverrider.setControlState(controllerIndex, ControlId.GCPAD_DPAD_DOWN, 0.0)
     }
 }

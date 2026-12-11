@@ -72,6 +72,6 @@ class WrapperConfig(context: Context) {
         set(value) = prefs.edit().putInt("addr_first_person", value).apply()
 
     var addrEquippedWeapon: Int
-        get() = prefs.getInt("addr_equipped_weapon", 0)
+        get() = prefs.getInt("addr_equipped_weapon", 0x805A1A20u.toInt())
         set(value) = prefs.edit().putInt("addr_equipped_weapon", value).apply()
 }
