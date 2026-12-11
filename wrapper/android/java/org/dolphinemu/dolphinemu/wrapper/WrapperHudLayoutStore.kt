@@ -111,7 +111,6 @@ object WrapperHudLayoutStore {
                 ControlPlacement(ControlKind.RELOAD, 0.93f, 0.56f, 0.125f),
                 ControlPlacement(ControlKind.L_ITEM, 0.10f, 0.22f, 0.105f),
                 ControlPlacement(ControlKind.R_WEP, 0.9308f, 0.2215f, 0.105f),
-                ControlPlacement(ControlKind.LR_STRETCH, 0.50f, 0.86f, 0.10f),
                 ControlPlacement(ControlKind.ITEM_UP, 0.23f, 0.16f, 0.105f),
                 ControlPlacement(ControlKind.ITEM_DOWN, 0.23f, 0.31f, 0.105f),
                 ControlPlacement(ControlKind.WEP_UP, 0.77f, 0.16f, 0.105f),
@@ -122,7 +121,6 @@ object WrapperHudLayoutStore {
 
             WrapperDynamicHudController.HudMode.CONTEXT_HANG -> mutableListOf(
                 ControlPlacement(ControlKind.MAIN_STICK, 0.15f, 0.72f, 0.28f),
-                ControlPlacement(ControlKind.C_STICK, 0.58f, 0.79f, 0.18f),
                 ControlPlacement(ControlKind.Y_CLIMB, 0.83f, 0.54f, 0.145f),
                 ControlPlacement(ControlKind.X_DROP, 0.83f, 0.76f, 0.145f),
                 ControlPlacement(ControlKind.B_KNOCK, 0.71f, 0.66f, 0.13f),
@@ -130,7 +128,6 @@ object WrapperHudLayoutStore {
                 ControlPlacement(ControlKind.Z_FPS, 0.71f, 0.48f, 0.125f),
                 ControlPlacement(ControlKind.L_PEEK, 0.10f, 0.22f, 0.105f),
                 ControlPlacement(ControlKind.R_PEEK, 0.90f, 0.22f, 0.105f),
-                ControlPlacement(ControlKind.LR_PULL, 0.50f, 0.86f, 0.10f),
                 ControlPlacement(ControlKind.CODEC, codecCx, codecCy, 0.105f),
                 ControlPlacement(ControlKind.PAUSE, startCx, startCy, 0.105f),
             )
